@@ -93,6 +93,17 @@ public class SchedulingEngine {
         Loader.loadNativeLibraries();
     }
 
+    // Optional reproducibility settings for the RQ3 experiment. Left at 0, the solver behaves as
+    // it always did (default seed, all cores).
+    private int randomSeed = 0;
+    private int numWorkers = 0;
+
+    /** Fixes the CP-SAT random seed (> 0) so repeated runs can be compared. */
+    public SchedulingEngine setRandomSeed(int seed) { this.randomSeed = seed; return this; }
+
+    /** Fixes the number of CP-SAT worker threads (> 0); 0 keeps the solver's default of all cores. */
+    public SchedulingEngine setNumWorkers(int workers) { this.numWorkers = workers; return this; }
+
     /** Backwards-compatible overload: solves with no preferences (all neutral). */
     public SolveResult solve(List<Employee> employees, List<Shift> shifts,
                              List<Availability> availability, double maxSolveTimeSeconds) {
@@ -367,6 +378,8 @@ public class SchedulingEngine {
         // ---- Solve ----
         CpSolver solver = new CpSolver();
         solver.getParameters().setMaxTimeInSeconds(maxSolveTimeSeconds);
+        if (randomSeed > 0) solver.getParameters().setRandomSeed(randomSeed);
+        if (numWorkers > 0) solver.getParameters().setNumWorkers(numWorkers);
         CpSolverStatus status = solver.solve(model);
         long elapsed = System.currentTimeMillis() - startTime;
 
