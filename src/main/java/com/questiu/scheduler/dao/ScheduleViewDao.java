@@ -238,4 +238,22 @@ public class ScheduleViewDao {
             return ps.executeUpdate() == 1;
         }
     }
+
+    /**
+     * Deletes a saved roster that is NOT published, together with everything
+     * saved with it: its assignments, payroll rows, objective weights,
+     * compliance report and violations (the schema removes these with
+     * ON DELETE CASCADE). A published roster is refused - unpublish it first -
+     * so staff never lose the timetable they are looking at by accident.
+     *
+     * @return true if a roster was deleted, false if it does not exist or is published
+     */
+    public boolean deleteUnpublished(int scheduleId) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "DELETE FROM schedule WHERE schedule_id = ? AND status <> 'APPROVED'")) {
+            ps.setInt(1, scheduleId);
+            return ps.executeUpdate() == 1;
+        }
+    }
 }

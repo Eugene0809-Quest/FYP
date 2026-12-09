@@ -47,6 +47,7 @@ public final class SavedSchedulesPane extends VBox {
     private final Button viewButton = new Button("View Timetable");
     private final Button publishButton = new Button("Approve & Publish to Staff");
     private final Button unpublishButton = new Button("Unpublish");
+    private final Button deleteButton = new Button("Delete Roster");
 
     public SavedSchedulesPane(User admin) {
         this.admin = admin;
@@ -89,8 +90,10 @@ public final class SavedSchedulesPane extends VBox {
         publishButton.getStyleClass().add("success-button");
         publishButton.setOnAction(e -> publish(table.getSelectionModel().getSelectedItem()));
         unpublishButton.setOnAction(e -> unpublish(table.getSelectionModel().getSelectedItem()));
+        deleteButton.getStyleClass().add("danger-button");
+        deleteButton.setOnAction(e -> delete(table.getSelectionModel().getSelectedItem()));
 
-        HBox buttons = new HBox(10, viewButton, publishButton, unpublishButton, refreshButton);
+        HBox buttons = new HBox(10, viewButton, publishButton, unpublishButton, deleteButton, refreshButton);
         buttons.setAlignment(Pos.CENTER_LEFT);
 
         table.getSelectionModel().selectedItemProperty()
@@ -117,6 +120,8 @@ public final class SavedSchedulesPane extends VBox {
         viewButton.setDisable(none || empty);
         publishButton.setDisable(none || empty || published);
         unpublishButton.setDisable(none || !published);
+        // A published roster must be unpublished first, so staff never lose a timetable by accident.
+        deleteButton.setDisable(none || published);
     }
 
     /** Refresh button and first load: reload the list and clear any old message. */
@@ -182,6 +187,34 @@ public final class SavedSchedulesPane extends VBox {
         Optional<ButtonType> answer = confirm.showAndWait();
         if (answer.isEmpty() || answer.get() != ButtonType.OK) return;
         doUnpublish(sel);
+    }
+
+    private void delete(ScheduleSummary sel) {
+        if (sel == null) return;
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Permanently delete schedule #" + sel.getScheduleId() + " (week starting "
+                        + DMY.format(sel.getWeekStart()) + ")?\n"
+                        + "Its saved shifts, payroll figures and compliance report are deleted with it. "
+                        + "This cannot be undone.",
+                ButtonType.OK, ButtonType.CANCEL);
+        confirm.setHeaderText("Delete schedule");
+        fitToText(confirm);
+        Optional<ButtonType> answer = confirm.showAndWait();
+        if (answer.isEmpty() || answer.get() != ButtonType.OK) return;
+        doDelete(sel);
+    }
+
+    private void doDelete(ScheduleSummary sel) {
+        try {
+            boolean ok = dao.deleteUnpublished(sel.getScheduleId());
+            String text = ok ? "Deleted schedule #" + sel.getScheduleId() + "."
+                             : "Schedule #" + sel.getScheduleId()
+                               + " was not deleted (it may be published - unpublish it first).";
+            reload(false);              // refresh the list but keep the message we are about to show
+            showMessage(text, !ok);
+        } catch (Exception ex) {
+            showMessage("Could not delete: " + ex.getMessage(), true);
+        }
     }
 
     /** Lets a confirmation dialog grow to fit its whole text instead of cutting it off with "...". */

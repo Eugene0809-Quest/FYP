@@ -24,15 +24,33 @@ import java.sql.SQLException;
  *   macOS/Linux:          export SMARTSHIFT_DB_PASSWORD=your_password
  * Leave it unset if your local MySQL root password is blank.
  *
+ * DATABASE NAME: defaults to 'smartshift'. Set SMARTSHIFT_DB_NAME to use
+ * another database on the same server (for example a scratch copy such as
+ * 'smartshift_verify' for testing the demo data without touching live data).
+ * Only letters, digits and underscores are accepted.
+ *
  * If a real password was committed to git history before this change,
  * rotate that MySQL password - deleting it from the latest commit does
  * NOT remove it from earlier commits in the repo's history.
  */
 public class DatabaseConnection {
+    private static final String DB_NAME = resolveDatabaseName(System.getenv("SMARTSHIFT_DB_NAME"));
     private static final String URL =
-            "jdbc:mysql://localhost:3306/smartshift?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
+            "jdbc:mysql://localhost:3306/" + DB_NAME
+                    + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC";
     private static final String USER = "root";
     private static final String PASSWORD = System.getenv().getOrDefault("SMARTSHIFT_DB_PASSWORD", "");
+
+    /** Returns the configured database name, or 'smartshift' when unset or blank. */
+    static String resolveDatabaseName(String fromEnvironment) {
+        if (fromEnvironment == null || fromEnvironment.isBlank()) return "smartshift";
+        String name = fromEnvironment.trim();
+        if (!name.matches("[A-Za-z0-9_]+")) {
+            throw new IllegalStateException(
+                    "SMARTSHIFT_DB_NAME may contain only letters, digits and underscores: " + name);
+        }
+        return name;
+    }
 
     public static Connection getConnection() throws SQLException {
         return DriverManager.getConnection(URL, USER, PASSWORD);
