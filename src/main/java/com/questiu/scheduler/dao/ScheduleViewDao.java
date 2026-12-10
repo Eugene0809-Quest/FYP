@@ -117,13 +117,15 @@ public class ScheduleViewDao {
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                java.sql.Timestamp saved = rs.getTimestamp("generated_at");
+                // generated_at is filled in by the database itself (CURRENT_TIMESTAMP), so read the stored
+                // date-time as it is; reading it as a Timestamp shifted it by the time-zone offset (+8 h).
+                java.time.LocalDateTime saved = rs.getObject("generated_at", java.time.LocalDateTime.class);
                 java.sql.Timestamp publishedAt = rs.getTimestamp("published_at");
                 result.add(new ScheduleSummary(
                         rs.getInt("schedule_id"),
                         rs.getDate("week_start_date").toLocalDate(),
                         rs.getString("status"),
-                        saved == null ? null : saved.toLocalDateTime(),
+                        saved,
                         rs.getString("saved_by"),
                         rs.getInt("assignment_count"),
                         rs.getString("published_by_name"),

@@ -41,6 +41,11 @@ public class DatabaseConnection {
     private static final String USER = "root";
     private static final String PASSWORD = System.getenv().getOrDefault("SMARTSHIFT_DB_PASSWORD", "");
 
+    /** The database this run is connected to (shown in the window title when it is not the default). */
+    public static String databaseName() {
+        return DB_NAME;
+    }
+
     /** Returns the configured database name, or 'smartshift' when unset or blank. */
     static String resolveDatabaseName(String fromEnvironment) {
         if (fromEnvironment == null || fromEnvironment.isBlank()) return "smartshift";

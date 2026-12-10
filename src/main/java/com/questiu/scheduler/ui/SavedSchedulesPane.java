@@ -218,7 +218,9 @@ public final class SavedSchedulesPane extends VBox {
     }
 
     /** Lets a confirmation dialog grow to fit its whole text instead of cutting it off with "...". */
-    private static void fitToText(Alert alert) {
+    private void fitToText(Alert alert) {
+        Window owner = getScene() == null ? null : getScene().getWindow();
+        if (owner != null) alert.initOwner(owner);   // opens centred on the app window, not at a screen edge
         alert.getDialogPane().setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         alert.getDialogPane().setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
     }

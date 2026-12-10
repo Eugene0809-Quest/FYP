@@ -99,9 +99,14 @@ public class MainApp extends Application {
         } catch (Exception ex) {
             company = null; // keep the login screen usable if the database is unreachable
         }
-        stage.setTitle(company != null
+        String title = company != null
                 ? company.getCompanyName() + " - SmartShift: Shift Scheduling and Payroll"
-                : "SmartShift: Shift Scheduling and Payroll");
+                : "SmartShift: Shift Scheduling and Payroll";
+        String dbName = com.questiu.scheduler.dao.DatabaseConnection.databaseName();
+        if (!"smartshift".equals(dbName)) {
+            title += "   [TEST DATABASE: " + dbName + "]";   // so a scratch copy is never mistaken for live data
+        }
+        stage.setTitle(title);
         showLoginScreen(stage);
         stage.show();
     }
