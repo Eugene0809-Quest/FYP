@@ -2,8 +2,9 @@
 target/
 *.class
 
-# Local run scripts that may contain credentials (e.g. SMARTSHIFT_DB_PASSWORD)
-*.bat
+# Local run scripts that may contain credentials, and the test-only launcher
+local_*.bat
+start_with_demo_db.bat
 run*.sh
 
 # IDE
