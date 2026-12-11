@@ -3,6 +3,7 @@ setlocal
 rem ==== SmartShift launcher (no password and no fixed path inside this file) ====
 rem First start (or after the code changed): builds the program once, which needs internet.
 rem Every later start skips Maven and opens the program directly, which is much faster.
+rem Needs Java 21 or newer (the Maven build stops with a clear error on an older Java).
 cd /d "%~dp0"
 title SmartShift launcher
 echo.
@@ -41,16 +42,6 @@ if "%NEEDBUILD%"=="1" (
     echo [ERROR] Maven was not found. Install Apache Maven 3.9 or newer, then open a NEW window.
     pause
     exit /b 1
-  )
-  set "JMAJOR="
-  for /f "tokens=3" %%v in ('java -version 2^>^&1 ^| findstr /i "version"') do (
-    if not defined JMAJOR for /f "delims=." %%m in ("%%~v") do set "JMAJOR=%%m"
-  )
-  if defined JMAJOR (
-    if %JMAJOR% LSS 21 (
-      echo [WARNING] Java %JMAJOR% was found. SmartShift needs Java 21 or newer.
-      echo.
-    )
   )
   call mvn -q compile dependency:copy-dependencies "-DoutputDirectory=target\lib"
   if errorlevel 1 (
