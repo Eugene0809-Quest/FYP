@@ -1,6 +1,8 @@
 package com.questiu.scheduler.ui;
 
 import com.questiu.scheduler.dao.AvailabilityDao;
+import com.questiu.scheduler.dao.DashboardDao;
+import com.questiu.scheduler.dao.LeaveRequestDao;
 import com.questiu.scheduler.dao.EmployeeDao;
 import com.questiu.scheduler.dao.PreferenceDao;
 import com.questiu.scheduler.dao.PayrollRecordDao;
@@ -26,6 +28,7 @@ import javafx.collections.ObservableList;
 import javafx.geometry.Insets;
 import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
@@ -58,13 +61,34 @@ import java.util.stream.Collectors;
 public class MainApp extends Application {
 
     private static final String STYLESHEET = "/css/app.css";
+    private static final String MONO_STYLESHEET = "/css/theme-mono.css";
+    /** true = grey-and-white theme (loaded after app.css); false = the original blue look. */
+    static final boolean USE_MONO_THEME = true;
+
+    private AdminShell shell;
+
+    private void applyStyles(Scene scene) {
+        scene.getStylesheets().add(getClass().getResource(STYLESHEET).toExternalForm());
+        if (USE_MONO_THEME) {
+            scene.getStylesheets().add(getClass().getResource(MONO_STYLESHEET).toExternalForm());
+        }
+    }
+
+    private static int countPendingLeave() {
+        try {
+            return new LeaveRequestDao().findAll(true).size();
+        } catch (Exception ex) {
+            return 0;
+        }
+    }
 
     // --- Roster & Payroll tab ---
     private final TableView<PayrollRow> payrollTable = new TableView<>();
     private final Label statusLabel = new Label("Ready. Click 'Generate Roster & Payroll' to run.");
-    private final RadioButton autoRadio = new RadioButton("Automatic (CP-SAT Solver)");
-    private final RadioButton manualRadio = new RadioButton("Manual Assignment");
-    private final DatePicker weekStartPicker = new DatePicker(mondayOf(LocalDate.now()));
+    private final RadioButton autoRadio = new RadioButton("Auto-generate");
+    private final RadioButton manualRadio = new RadioButton("Manual");
+    // Rosters are normally planned for the coming week, so the picker starts on next Monday.
+    private final DatePicker weekStartPicker = new DatePicker(mondayOf(LocalDate.now()).plusWeeks(1));
     private final BorderPane rosterContent = new BorderPane();
     private final StatusSummaryPane summaryPane = new StatusSummaryPane();
     private boolean weekListenerAdded = false; // buildRosterTab runs on every admin login
@@ -90,6 +114,8 @@ public class MainApp extends Application {
     // --- Employees tab ---
     private final TableView<EmployeeRow> employeeTable = new TableView<>();
     private final Label employeeStatusLabel = new Label("");
+    private final CheckBox showStatutoryCheck = new CheckBox("Show more columns (ID, username, IC, EPF, SOCSO, EIS, joined, bank)");
+    private final List<TableColumn<EmployeeRow, String>> statutoryColumns = new ArrayList<>();
     private Map<Integer, String> roleNamesById = Map.of();
 
        @Override
@@ -113,13 +139,13 @@ public class MainApp extends Application {
 
     private void showLoginScreen(Stage stage) {
         Scene scene = new Scene(LoginView.build(user -> showMainTabs(stage, user)), 440, 380);
-        scene.getStylesheets().add(getClass().getResource(STYLESHEET).toExternalForm());
+        applyStyles(scene);
         stage.setScene(scene);
     }
         private void showStaffScreen(Stage stage, User staffUser) {
         currentUser = staffUser;
         Scene scene = new Scene(StaffHomeView.build(staffUser, company, () -> showLoginScreen(stage)), 1250, 680);
-        scene.getStylesheets().add(getClass().getResource(STYLESHEET).toExternalForm());
+        applyStyles(scene);
         stage.setScene(scene);
         stage.setMinWidth(800);
         stage.setMinHeight(500);
@@ -131,42 +157,54 @@ public class MainApp extends Application {
             return;
         }
         currentUser = loggedInUser;
-        TabPane tabs = new TabPane();
-        tabs.getTabs().add(new Tab("Roster & Payroll", buildRosterTab()));
-        tabs.getTabs().add(new Tab("Employees", buildEmployeesTab(stage)));
-        tabs.getTabs().add(new Tab("Public Holidays", new PublicHolidayPane()));
-        tabs.getTabs().add(new Tab("Leave Requests", AdminLeavePane.build(loggedInUser)));
-        tabs.getTabs().add(new Tab("Saved Schedules", new SavedSchedulesPane(loggedInUser)));
-        tabs.getTabs().add(new Tab("Solver Weights", new SolverWeightsPane()));
-        tabs.getTabs().forEach(t -> t.setClosable(false));
+        String dbName = com.questiu.scheduler.dao.DatabaseConnection.databaseName();
+        String testNote = "smartshift".equals(dbName) ? null : "TEST DATABASE: " + dbName;
+        String hours = company != null && company.getOpeningTime() != null && company.getClosingTime() != null
+                ? "Restaurant hours " + company.getOpeningTime() + "\u2013" + company.getClosingTime()
+                : null;
 
-        Label sessionLabel = new Label(
-                "Logged in as: " + loggedInUser.getFullName() + " (" + loggedInUser.getRole() + ")");
-        Button logoutButton = new Button("Log Out");
-        logoutButton.setOnAction(e -> showLoginScreen(stage));
-        Button changePasswordButton = new Button("Change Password");
-        changePasswordButton.setOnAction(e -> ChangePasswordDialog.show(stage, loggedInUser));
+        // Screens that keep their state are built once; the others are rebuilt each time they open.
+        Node rosterScreen = buildRosterTab();
+        Node employeesScreen = buildEmployeesTab(stage);
+        Node holidaysScreen = new PublicHolidayPane();
+        Node weightsScreen = new SolverWeightsPane();
 
-        Label companyLabel = new Label(company != null ? company.getCompanyName() : "SmartShift");
-        companyLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: white;");
-        javafx.scene.layout.Region spacer = new javafx.scene.layout.Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        shell = new AdminShell(company != null ? company.getCompanyName() : "SmartShift", testNote,
+                loggedInUser.getFullName(), String.valueOf(loggedInUser.getRole()),
+                () -> ChangePasswordDialog.show(stage, loggedInUser),
+                () -> showLoginScreen(stage),
+                MainApp::countPendingLeave);
 
-        HBox sessionBar = new HBox(15, companyLabel, spacer, sessionLabel, changePasswordButton, logoutButton);
-        sessionBar.setPadding(new Insets(10, 20, 10, 20));
-        sessionBar.setAlignment(Pos.CENTER_LEFT);
-        sessionBar.getStyleClass().add("topbar");
+        DashboardPane.Actions dashboardActions = new DashboardPane.Actions() {
+            @Override public void generate(LocalDate weekStart) {
+                weekStartPicker.setValue(weekStart);
+                shell.select(AdminShell.Screen.ROSTER);
+            }
+            @Override public void openLeave() { shell.select(AdminShell.Screen.LEAVE); }
+            @Override public void openSavedSchedules() { shell.select(AdminShell.Screen.SAVED); }
+        };
+        DashboardDao dashboardDao = new DashboardDao();
 
-        BorderPane root = new BorderPane();
-        root.setTop(sessionBar);
-        root.setCenter(tabs);
+        shell.addGroup("OVERVIEW");
+        shell.addFreshScreen(AdminShell.Screen.DASHBOARD, "Dashboard",
+                () -> new DashboardPane(loggedInUser.getFullName(), hours, dashboardDao::load, dashboardActions));
+        shell.addGroup("SCHEDULING");
+        shell.addScreen(AdminShell.Screen.ROSTER, "Roster & Payroll", rosterScreen);
+        shell.addFreshScreen(AdminShell.Screen.SAVED, "Saved Schedules", () -> new SavedSchedulesPane(loggedInUser));
+        shell.addScreen(AdminShell.Screen.HOLIDAYS, "Public Holidays", holidaysScreen);
+        shell.addGroup("PEOPLE");
+        shell.addScreen(AdminShell.Screen.EMPLOYEES, "Employees", employeesScreen);
+        shell.addFreshScreen(AdminShell.Screen.LEAVE, "Leave Requests", () -> AdminLeavePane.build(loggedInUser));
+        shell.addGroup("SYSTEM");
+        shell.addScreen(AdminShell.Screen.WEIGHTS, "Solver Weights", weightsScreen);
 
-        Scene scene = new Scene(root, 1250, 680);
-        scene.getStylesheets().add(getClass().getResource(STYLESHEET).toExternalForm());
+        Scene scene = new Scene(shell, 1250, 720);
+        applyStyles(scene);
         stage.setScene(scene);
-        stage.setMinWidth(950);
-        stage.setMinHeight(500);
+        stage.setMinWidth(1000);
+        stage.setMinHeight(560);
         stage.setWidth(1250);
+        shell.select(AdminShell.Screen.DASHBOARD);
         loadEmployeesIntoTable();
     }
 
@@ -188,6 +226,8 @@ public class MainApp extends Application {
         autoRadio.setToggleGroup(modeGroup);
         manualRadio.setToggleGroup(modeGroup);
         autoRadio.setSelected(true);
+        autoRadio.setTooltip(new Tooltip("The CP-SAT solver builds the whole roster for you."));
+        manualRadio.setTooltip(new Tooltip("You choose who works each shift; the rules are checked afterwards."));
         modeGroup.selectedToggleProperty().addListener((obs, oldT, newT) -> {
             if (manualRadio.isSelected()) {
                 // Re-query on every switch to Manual, not just once when this tab first
@@ -199,7 +239,8 @@ public class MainApp extends Application {
             }
         });
 
-        weekStartPicker.setPrefWidth(130);
+        weekStartPicker.setPrefWidth(155);
+        weekStartPicker.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         weekStartPicker.setConverter(DateFormats.dayMonthYear());
         weekStartPicker.setTooltip(new Tooltip(
                 "The Monday of the week you're generating a roster for - matched against the Public Holidays calendar."));
@@ -230,7 +271,8 @@ public class MainApp extends Application {
                 "Persists the roster shown above into the schedule / schedule_assignment / payroll_record tables."));
         saveButton.setOnAction(e -> saveToDatabase());
 
-        HBox controlsRow = new HBox(15, autoRadio, manualRadio,
+        // A FlowPane wraps onto a second line when the window is narrow, instead of cutting the labels off.
+        javafx.scene.layout.FlowPane controlsRow = new javafx.scene.layout.FlowPane(15, 8, autoRadio, manualRadio,
                 new Label("Week starting:"), weekStartPicker, generateButton, saveButton);
         controlsRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -263,32 +305,40 @@ public class MainApp extends Application {
         TableColumn<PayrollRow, String> nameCol = new TableColumn<>("Employee");
         nameCol.setCellValueFactory(new PropertyValueFactory<>("name"));
 
-        TableColumn<PayrollRow, String> hoursCol = new TableColumn<>("Total Hours");
+        TableColumn<PayrollRow, String> hoursCol = new TableColumn<>("Hours");
         hoursCol.setCellValueFactory(new PropertyValueFactory<>("hours"));
 
-        TableColumn<PayrollRow, String> otCol = new TableColumn<>("Overtime Hours");
+        TableColumn<PayrollRow, String> otCol = new TableColumn<>("Overtime\n(h)");
         otCol.setCellValueFactory(new PropertyValueFactory<>("overtime"));
 
-        TableColumn<PayrollRow, String> holidayCol = new TableColumn<>("Holiday Pay (RM)");
+        TableColumn<PayrollRow, String> holidayCol = new TableColumn<>("Holiday\n(RM)");
         holidayCol.setCellValueFactory(new PropertyValueFactory<>("holidayPay"));
 
-        TableColumn<PayrollRow, String> payCol = new TableColumn<>("Gross Pay (RM)");
+        TableColumn<PayrollRow, String> payCol = new TableColumn<>("Gross\n(RM)");
         payCol.setCellValueFactory(new PropertyValueFactory<>("pay"));
 
-        TableColumn<PayrollRow, String> epfCol = new TableColumn<>("EPF (RM)");
+        TableColumn<PayrollRow, String> epfCol = new TableColumn<>("EPF\n(RM)");
         epfCol.setCellValueFactory(new PropertyValueFactory<>("epf"));
 
-        TableColumn<PayrollRow, String> socsoCol = new TableColumn<>("SOCSO (RM)");
+        TableColumn<PayrollRow, String> socsoCol = new TableColumn<>("SOCSO\n(RM)");
         socsoCol.setCellValueFactory(new PropertyValueFactory<>("socso"));
 
-        TableColumn<PayrollRow, String> eisCol = new TableColumn<>("EIS (RM)");
+        TableColumn<PayrollRow, String> eisCol = new TableColumn<>("EIS\n(RM)");
         eisCol.setCellValueFactory(new PropertyValueFactory<>("eis"));
 
-        TableColumn<PayrollRow, String> netPayCol = new TableColumn<>("Net Pay (RM)");
+        TableColumn<PayrollRow, String> netPayCol = new TableColumn<>("Net\n(RM)");
         netPayCol.setCellValueFactory(new PropertyValueFactory<>("netPay"));
 
         // setAll, not addAll: the table is created once but this runs on every admin login
         payrollTable.getColumns().setAll(nameCol, hoursCol, otCol, holidayCol, payCol, epfCol, socsoCol, eisCol, netPayCol);
+        // Fit the columns inside the window (no sideways scrolling, no cut-off headers).
+        payrollTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        nameCol.setPrefWidth(190);
+        nameCol.setMinWidth(120);
+        for (TableColumn<PayrollRow, String> c : List.of(hoursCol, otCol, holidayCol, payCol, epfCol, socsoCol, eisCol, netPayCol)) {
+            c.setPrefWidth(105);
+            c.setMinWidth(66);
+        }
     }
 
     /** Loads employees/shifts/availability/holidays fresh from MySQL - called once when this
@@ -760,7 +810,11 @@ public class MainApp extends Application {
         });
         activeButton.setOnAction(e -> toggleSelectedEmployeeActive(stage));
 
-        HBox topBar = new HBox(10, registerButton, editButton, activeButton, refreshButton, employeeStatusLabel);
+        showStatutoryCheck.setSelected(false);
+        showStatutoryCheck.setOnAction(e ->
+                statutoryColumns.forEach(c -> c.setVisible(showStatutoryCheck.isSelected())));
+        javafx.scene.layout.FlowPane topBar = new javafx.scene.layout.FlowPane(10, 8, registerButton, editButton,
+                activeButton, refreshButton, showStatutoryCheck, employeeStatusLabel);
         topBar.setPadding(new Insets(10));
         topBar.setAlignment(Pos.CENTER_LEFT);
 
@@ -806,13 +860,13 @@ public class MainApp extends Application {
 
     private void setupEmployeeTableColumns(Stage stage) {
         TableColumn<EmployeeRow, String> idCol = textColumn("ID", "id", 45);
-        TableColumn<EmployeeRow, String> nameCol = textColumn("Name", "name", 170);
-        TableColumn<EmployeeRow, String> statusCol = textColumn("Status", "status", 75);
-        TableColumn<EmployeeRow, String> departmentCol = textColumn("Department", "department", 115);
-        TableColumn<EmployeeRow, String> jobPositionCol = textColumn("Job Position", "jobPosition", 110);
-        TableColumn<EmployeeRow, String> typeCol = textColumn("Type", "type", 85);
-        TableColumn<EmployeeRow, String> rateCol = textColumn("Rate (RM/hr)", "rate", 90);
-        TableColumn<EmployeeRow, String> maxHoursCol = textColumn("Max Hrs/Wk", "maxHours", 90);
+        TableColumn<EmployeeRow, String> nameCol = textColumn("Name", "name", 140);
+        TableColumn<EmployeeRow, String> statusCol = textColumn("Status", "status", 62);
+        TableColumn<EmployeeRow, String> departmentCol = textColumn("Department", "department", 104);
+        TableColumn<EmployeeRow, String> jobPositionCol = textColumn("Job Position", "jobPosition", 108);
+        TableColumn<EmployeeRow, String> typeCol = textColumn("Type", "type", 78);
+        TableColumn<EmployeeRow, String> rateCol = textColumn("Rate/hr", "rate", 66);
+        TableColumn<EmployeeRow, String> maxHoursCol = textColumn("Max h/wk", "maxHours", 80);
         TableColumn<EmployeeRow, String> icCol = textColumn("IC No.", "icNumber", 110);
         TableColumn<EmployeeRow, String> epfCol = textColumn("EPF No.", "epfNumber", 115);
         TableColumn<EmployeeRow, String> socsoCol = textColumn("SOCSO No.", "socsoNumber", 125);
@@ -821,57 +875,39 @@ public class MainApp extends Application {
         TableColumn<EmployeeRow, String> bankCol = textColumn("Bank Account", "bankAccount", 110);
         TableColumn<EmployeeRow, String> usernameCol = textColumn("Username", "loginName", 105);
 
-        TableColumn<EmployeeRow, Void> availCol = new TableColumn<>("Availability");
-        availCol.setPrefWidth(130);
-        availCol.setCellFactory(col -> new TableCell<>() {
-            private final Button editButton = new Button("Set Availability");
+        // One "Manage" menu replaces three separate button columns, so the row actions always fit
+        // and are never pushed off the right edge of a narrow window.
+        TableColumn<EmployeeRow, Void> actionsCol = new TableColumn<>("Actions");
+        actionsCol.setPrefWidth(112);
+        actionsCol.setMinWidth(110);
+        actionsCol.setCellFactory(col -> new TableCell<>() {
+            private final MenuButton menu = new MenuButton("Manage");
             {
-                editButton.setOnAction(e -> {
+                menu.setStyle("-fx-padding: 4 6 4 8;");
+                menu.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+                MenuItem availability = new MenuItem("Availability\u2026");
+                availability.setOnAction(e -> {
                     EmployeeRow row = getTableView().getItems().get(getIndex());
                     AvailabilityEditDialog.show(stage, Integer.parseInt(row.getId()), row.getName(),
                             MainApp.this::loadEmployeesIntoTable);
                 });
-            }
-            @Override
-            protected void updateItem(Void item, boolean empty) {
-                super.updateItem(item, empty);
-                setGraphic(empty ? null : editButton);
-            }
-        });
-
-        TableColumn<EmployeeRow, Void> prefCol = new TableColumn<>("Preferences");
-        prefCol.setPrefWidth(130);
-        prefCol.setCellFactory(col -> new TableCell<>() {
-            private final Button prefButton = new Button("Set Preferences");
-            {
-                prefButton.setOnAction(e -> {
+                MenuItem preferences = new MenuItem("Shift preferences\u2026");
+                preferences.setOnAction(e -> {
                     EmployeeRow row = getTableView().getItems().get(getIndex());
                     PreferenceEditDialog.show(stage, Integer.parseInt(row.getId()), row.getName(), null);
                 });
-            }
-            @Override
-            protected void updateItem(Void item, boolean empty) {
-                super.updateItem(item, empty);
-                setGraphic(empty ? null : prefButton);
-            }
-        });
-
-        // setAll, not addAll: the table is created once but this runs on every admin login
-        TableColumn<EmployeeRow, Void> loginCol = new TableColumn<>("Login");
-        loginCol.setPrefWidth(130);
-        loginCol.setCellFactory(col -> new TableCell<>() {
-            private final Button loginButton = new Button("Manage Login");
-            {
-                loginButton.setOnAction(e -> {
+                MenuItem login = new MenuItem("Staff login\u2026");
+                login.setOnAction(e -> {
                     EmployeeRow row = getTableView().getItems().get(getIndex());
                     ManageLoginDialog.show(stage, Integer.parseInt(row.getId()), row.getName(),
                             MainApp.this::loadEmployeesIntoTable);
                 });
+                menu.getItems().addAll(availability, preferences, login);
             }
             @Override
             protected void updateItem(Void item, boolean empty) {
                 super.updateItem(item, empty);
-                setGraphic(empty ? null : loginButton);
+                setGraphic(empty ? null : menu);
             }
         });
 
@@ -886,7 +922,13 @@ public class MainApp extends Application {
 
         employeeTable.getColumns().setAll(
                 idCol, nameCol, statusCol, departmentCol, jobPositionCol, typeCol, rateCol, maxHoursCol,
-                icCol, epfCol, socsoCol, eisCol, joinedCol, bankCol, usernameCol, availCol, prefCol, loginCol);
+                icCol, epfCol, socsoCol, eisCol, joinedCol, bankCol, usernameCol, actionsCol);
+
+        // The statutory numbers and bank account are hidden until the box above the table is ticked,
+        // so the everyday columns and the Edit/Manage buttons fit without sideways scrolling.
+        statutoryColumns.clear();
+        statutoryColumns.addAll(List.of(idCol, usernameCol, icCol, epfCol, socsoCol, eisCol, joinedCol, bankCol));
+        statutoryColumns.forEach(c -> c.setVisible(showStatutoryCheck.isSelected()));
     }
 
     private void openRegistrationDialog(Stage owner) {
@@ -926,7 +968,7 @@ public class MainApp extends Application {
                             e.getFullName(),
                             roleNamesById.getOrDefault(e.getRoleId(), "Role #" + e.getRoleId()),
                             jobPosition,
-                            e.getEmploymentType().name(),
+                            e.getEmploymentType() == EmploymentType.PART_TIME ? "Part-time" : "Full-time",
                             e.getHourlyRate().toPlainString(),
                             e.getMaxWeeklyHours().toPlainString(),
                             orBlank(e.getBankAccountNumber()),

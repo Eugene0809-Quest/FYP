@@ -66,25 +66,26 @@ public class AdminLeavePane {
         pendingOnly.setOnAction(e -> reload.run());
         refreshButton.setOnAction(e -> reload.run());
 
-        table.getColumns().add(column("Employee", 150, r -> r.getEmployeeName()));
-        table.getColumns().add(column("Type", 120, r -> r.getLeaveType().toString()));
-        table.getColumns().add(column("From", 90, r -> DMY.format(r.getStartDate())));
-        table.getColumns().add(column("To", 90, r -> DMY.format(r.getEndDate())));
-        table.getColumns().add(column("Days", 45, r -> String.valueOf(r.getDays())));
-        table.getColumns().add(column("Status", 80, r -> r.getStatus().toString()));
-        table.getColumns().add(column("Reason", 150, r -> orBlank(r.getReason())));
-        table.getColumns().add(column("Requested", 120, r -> DMY_TIME.format(r.getRequestedAt())));
-        table.getColumns().add(column("Decided by", 110, r -> orBlank(r.getDeciderName())));
-        table.getColumns().add(column("Note", 140, r -> orBlank(r.getAdminNote())));
+        // Dates and days share one column, and the decider sits beside the status, so the table
+        // fits the window without sideways scrolling or cut-off buttons.
+        table.getColumns().add(column("Employee", 125, r -> r.getEmployeeName()));
+        table.getColumns().add(column("Type", 95, r -> r.getLeaveType().toString()));
+        table.getColumns().add(column("Dates", 180, AdminLeavePane::datesText));
+        table.getColumns().add(column("Status", 150, AdminLeavePane::statusText));
+        table.getColumns().add(column("Reason", 115, r -> orBlank(r.getReason())));
+        table.getColumns().add(column("Note", 100, r -> orBlank(r.getAdminNote())));
 
         TableColumn<LeaveRequest, Void> decisionCol = new TableColumn<>("Decision");
-        decisionCol.setPrefWidth(170);
+        decisionCol.setPrefWidth(165);
         decisionCol.setCellFactory(col -> new TableCell<>() {
             private final Button approveButton = new Button("Approve");
             private final Button rejectButton = new Button("Reject");
             private final Button cancelLeaveButton = new Button("Cancel Leave");
             private final HBox buttons = new HBox(6, approveButton, rejectButton);
             {
+                approveButton.setStyle("-fx-padding: 4 10 4 10;");
+                rejectButton.setStyle("-fx-padding: 4 10 4 10;");
+                cancelLeaveButton.setStyle("-fx-padding: 4 10 4 10;");
                 approveButton.setOnAction(e ->
                         approve(getTableView().getItems().get(getIndex()), admin, message, reload));
                 rejectButton.setOnAction(e ->
@@ -109,7 +110,9 @@ public class AdminLeavePane {
                 }
             }
         });
-        table.getColumns().add(decisionCol);
+        // The Approve / Reject / Cancel buttons come right after Status, so they stay visible even in a
+        // narrow window; the long Reason and Note text is what scrolls off to the right.
+        table.getColumns().add(4, decisionCol);
 
         box.getChildren().addAll(heading, controls, message, table, buildRecordForm(admin, message, reload));
         reload.run();
@@ -217,6 +220,14 @@ public class AdminLeavePane {
         TextField reasonField = new TextField();
         reasonField.setPromptText("Reason (optional)");
         reasonField.setPrefWidth(260);
+        // Give each control room for its text so nothing shows as "Aish..." or a blank box.
+        employeeBox.setPrefWidth(215);
+        typeBox.setPrefWidth(175);
+        fromPicker.setPrefWidth(155);
+        toPicker.setPrefWidth(155);
+        for (javafx.scene.layout.Region r : new javafx.scene.layout.Region[]{employeeBox, typeBox, fromPicker, toPicker}) {
+            r.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
+        }
         Button recordButton = new Button("Record Approved Leave");
         recordButton.getStyleClass().add("success-button");
 
@@ -283,6 +294,21 @@ public class AdminLeavePane {
     private static void show(Label label, String text, boolean good) {
         label.setStyle("-fx-text-fill: " + (good ? "#15803d" : "red") + ";");
         label.setText(text);
+    }
+
+    /** "23/12/2026 - 1 day" or "22/12 - 24/12/2026 - 3 days" (the year is repeated only when it changes). */
+    private static String datesText(LeaveRequest r) {
+        String days = r.getDays() + (r.getDays() == 1 ? " day" : " days");
+        if (r.getStartDate().equals(r.getEndDate())) return DMY.format(r.getStartDate()) + " \u00b7 " + days;
+        String from = r.getStartDate().getYear() == r.getEndDate().getYear()
+                ? r.getStartDate().format(DateTimeFormatter.ofPattern("dd/MM")) : DMY.format(r.getStartDate());
+        return from + " \u2013 " + DMY.format(r.getEndDate()) + " \u00b7 " + days;
+    }
+
+    /** "Pending", or the decision with who made it, e.g. "Approved \u00b7 Fong U Kin". */
+    private static String statusText(LeaveRequest r) {
+        String who = r.getDeciderName();
+        return who == null || who.isBlank() ? r.getStatus().toString() : r.getStatus() + " \u00b7 " + who;
     }
 
     private static String orBlank(String value) {

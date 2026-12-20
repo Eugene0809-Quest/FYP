@@ -39,7 +39,7 @@ public class StaffHomeView {
 
     public static BorderPane build(User user, Company company, Runnable onLogout) {
         Label companyLabel = new Label(company != null ? company.getCompanyName() : "SmartShift");
-        companyLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: white;");
+        companyLabel.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 

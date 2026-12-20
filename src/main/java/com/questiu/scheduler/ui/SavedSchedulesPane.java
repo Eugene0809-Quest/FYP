@@ -246,39 +246,18 @@ public final class SavedSchedulesPane extends VBox {
             showMessage("Could not load the timetable: " + ex.getMessage(), true);
             return;
         }
-        TableView<ShiftRow> shiftTable = new TableView<>(FXCollections.observableArrayList(rows));
-        TableColumn<ShiftRow, String> dateCol = shiftColumn("Date", 110, r -> DMY.format(r.getDate()));
-        TableColumn<ShiftRow, String> dayCol = shiftColumn("Day", 110,
-                r -> r.getDate().getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH));
-        TableColumn<ShiftRow, String> startCol = shiftColumn("Start", 70, r -> HM.format(r.getStartTime()));
-        TableColumn<ShiftRow, String> endCol = shiftColumn("End", 70, r -> HM.format(r.getEndTime()));
-        TableColumn<ShiftRow, String> deptCol = shiftColumn("Department", 140, ShiftRow::getDepartment);
-        TableColumn<ShiftRow, String> whoCol = shiftColumn("Employee", 200, ShiftRow::getEmployeeName);
-        TableColumn<ShiftRow, String> hoursCol = shiftColumn("Hours", 70, r -> String.format("%.1f", r.getHours()));
-        shiftTable.getColumns().add(dateCol);
-        shiftTable.getColumns().add(dayCol);
-        shiftTable.getColumns().add(startCol);
-        shiftTable.getColumns().add(endCol);
-        shiftTable.getColumns().add(deptCol);
-        shiftTable.getColumns().add(whoCol);
-        shiftTable.getColumns().add(hoursCol);
-        VBox.setVgrow(shiftTable, Priority.ALWAYS);
-
-        Label heading = new Label("Schedule #" + sel.getScheduleId() + " - week starting "
-                + DMY.format(sel.getWeekStart()) + " (" + statusLabel(sel.getStatus()) + ", "
-                + rows.size() + " shift assignments)");
-        heading.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
-        VBox root = new VBox(10, heading, shiftTable);
-        root.setPadding(new Insets(15));
-
-        Stage stage = new Stage();
-        Window owner = getScene() == null ? null : getScene().getWindow();
-        if (owner != null) stage.initOwner(owner);
-        stage.setTitle("Timetable - schedule #" + sel.getScheduleId());
-        Scene scene = new Scene(root, 880, 560);
-        scene.getStylesheets().add(getClass().getResource(STYLESHEET).toExternalForm());
-        stage.setScene(scene);
-        stage.show();
+        java.util.Map<java.time.LocalDate, String> holidays = new java.util.HashMap<>();
+        try {
+            for (com.questiu.scheduler.model.PublicHoliday h : new com.questiu.scheduler.dao.PublicHolidayDao().findAll()) {
+                holidays.put(h.getDate(), h.getDescription());
+            }
+        } catch (Exception ex) {
+            // The timetable still works without holiday marks.
+        }
+        String subtitle = "Schedule #" + sel.getScheduleId() + " \u00b7 " + statusLabel(sel.getStatus())
+                + " \u00b7 " + rows.size() + " shift assignments";
+        TimetableView.show(getScene() == null ? null : getScene().getWindow(), sel.getScheduleId(),
+                sel.getWeekStart(), subtitle, rows, holidays);
     }
 
     private void showMessage(String text, boolean error) {

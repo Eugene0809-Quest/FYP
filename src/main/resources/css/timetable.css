@@ -1,0 +1,54 @@
+/* Timetable window (weekly grid and daily schedule). Grey and white; loaded in both themes. */
+
+.tt-root { -fx-background-color: #f4f4f5; }
+.tt-scroll, .tt-scroll > .viewport { -fx-background-color: #f4f4f5; }
+.tt-message { -fx-text-fill: #52525b; -fx-font-size: 12px; }
+
+.tt-sheet {
+    -fx-background-color: white;
+    -fx-padding: 18 20 20 20;
+}
+.tt-title { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: #18181b; }
+.tt-range { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #52525b; }
+.tt-subtitle { -fx-font-size: 12px; -fx-text-fill: #71717a; }
+
+/* Outer frame; each cell draws its own right and bottom line */
+.tt-grid {
+    -fx-border-color: #3f3f46;
+    -fx-border-width: 1.5;
+}
+
+.tt-head {
+    -fx-background-color: #ececee;
+    -fx-border-color: transparent #a1a1aa #a1a1aa transparent;
+    -fx-border-width: 0 1 1 0;
+    -fx-padding: 8 10 8 10;
+    -fx-alignment: CENTER_LEFT;
+}
+.tt-head-text { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: #18181b; }
+.tt-head-sub { -fx-font-size: 11px; -fx-text-fill: #52525b; }
+.tt-holiday-tag {
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+    -fx-text-fill: white;
+    -fx-background-color: #3f3f46;
+    -fx-background-radius: 8;
+    -fx-padding: 1 7 1 7;
+}
+
+.tt-cell {
+    -fx-background-color: white;
+    -fx-border-color: transparent #a1a1aa #a1a1aa transparent;
+    -fx-border-width: 0 1 1 0;
+    -fx-padding: 10 10 10 10;
+    -fx-min-height: 54;
+    -fx-alignment: CENTER_LEFT;
+    -fx-font-size: 12px;
+    -fx-text-fill: #18181b;
+}
+.tt-cell.tt-alt { -fx-background-color: #fafafa; }
+.tt-cell.tt-holiday { -fx-background-color: #f1f1f2; }
+.tt-head.tt-holiday { -fx-background-color: #dcdcdf; }
+.tt-cell.tt-empty { -fx-text-fill: #a1a1aa; }
+
+.tt-cell.tt-total { -fx-font-weight: bold; -fx-alignment: CENTER_RIGHT; }
