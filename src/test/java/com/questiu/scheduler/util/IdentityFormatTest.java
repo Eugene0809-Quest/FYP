@@ -37,10 +37,28 @@ class IdentityFormatTest {
     }
 
     @Test
-    void twoDigitYearIsReadAsThisCenturyUnlessThatIsInTheFuture() {
-        assertNull(IdentityFormat.checkIc("261221-08-2652", TODAY));      // 21 Dec 2026 = today, allowed
-        assertNotNull(IdentityFormat.checkIc("261222-08-2652", TODAY));   // tomorrow = future
-        assertNull(IdentityFormat.checkIc("271221-08-2652", TODAY));      // 2027 would be future, so 1927
+    void aBirthYearInTheFutureIsRejectedNotTurnedIntoA1900sBirth() {
+        // 270203 = 3 Feb 2027 is in the future, so it would read as 1927 = 99 years old: rejected
+        String msg = IdentityFormat.checkIc("270203-08-0809", TODAY);
+        assertNotNull(msg);
+        assertTrue(msg.contains("99"), msg);
+        assertNotNull(IdentityFormat.checkIc("271221-08-2652", TODAY));   // 2027-12-21, same reason
+        assertNotNull(IdentityFormat.checkIc("261222-08-2652", TODAY));   // tomorrow, reads as 1926 = 100 years
+        assertNotNull(IdentityFormat.checkIc("261221-08-2652", TODAY));   // born today = 0 years old
+    }
+
+    @Test
+    void youngestAcceptedAgeIsFifteen() {
+        assertNull(IdentityFormat.checkIc("111221-08-2652", TODAY));      // turns 15 today
+        assertNotNull(IdentityFormat.checkIc("111222-08-2652", TODAY));   // turns 15 tomorrow
+        assertNotNull(IdentityFormat.checkIc("200101-08-2652", TODAY));   // 6 years old
+    }
+
+    @Test
+    void oldestAcceptedAgeIsEighty() {
+        assertNull(IdentityFormat.checkIc("451222-08-2652", TODAY));      // turns 81 tomorrow, still 80
+        assertNotNull(IdentityFormat.checkIc("451221-08-2652", TODAY));   // 81 today
+        assertNotNull(IdentityFormat.checkIc("270203-08-0809", TODAY));
     }
 
     @Test
