@@ -6,6 +6,7 @@ import com.questiu.scheduler.dao.RoleDao;
 import com.questiu.scheduler.model.Employee;
 import com.questiu.scheduler.model.EmploymentType;
 import com.questiu.scheduler.model.JobPosition;
+import com.questiu.scheduler.util.IdentityFormat;
 import com.questiu.scheduler.model.Role;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -103,6 +104,12 @@ public class EditEmployeeDialog {
         errorLabel.setStyle("-fx-text-fill: red;");
         errorLabel.setWrapText(true);
         errorLabel.setMaxWidth(280);
+        // A message about one field must not stay on screen after the admin starts fixing it.
+        for (TextField f : List.of(nameField, icField, epfField, socsoField, eisField, bankField,
+                rateField, maxHoursField)) {
+            f.textProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
+        }
+        positionBox.valueProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
 
         int r = 0;
         grid.addRow(r++, new Label("Full Name:"), nameField);
@@ -128,7 +135,8 @@ public class EditEmployeeDialog {
             try {
                 String name = nameField.getText().trim();
                 JobPosition position = positionBox.getValue();
-                String ic = icField.getText().trim();
+                String ic = IdentityFormat.normaliseIc(icField.getText());
+                String bank = IdentityFormat.normaliseBank(bankField.getText());
                 EmploymentType type = typeBox.getValue();
 
                 if (name.isEmpty() || type == null) {
@@ -141,6 +149,22 @@ public class EditEmployeeDialog {
                 }
                 if (ic.isEmpty()) {
                     errorLabel.setText("IC number is required (use an invented number for test data).");
+                    return;
+                }
+                // Only values the admin actually changed are format-checked, so an older
+                // record with a non-standard number can still be edited for other reasons.
+                String formatError = null;
+                if (!ic.equals(orEmpty(emp.getIcNumber()))) {
+                    formatError = IdentityFormat.checkIc(ic, java.time.LocalDate.now());
+                }
+                if (formatError == null && !bank.equals(orEmpty(emp.getBankAccountNumber()))) {
+                    formatError = IdentityFormat.checkBank(bank);
+                }
+                if (formatError == null && !epfField.getText().trim().equals(orEmpty(emp.getEpfNumber()))) {
+                    formatError = IdentityFormat.checkEpf(epfField.getText().trim());
+                }
+                if (formatError != null) {
+                    errorLabel.setText(formatError);
                     return;
                 }
                 BigDecimal rate;
@@ -162,7 +186,7 @@ public class EditEmployeeDialog {
                 }
 
                 Employee changed = new Employee(emp.getEmployeeId(), name, emp.getRoleId(), rate, maxHours,
-                        emp.isActive(), blankToNull(bankField.getText()), type,
+                        emp.isActive(), blankToNull(bank), type,
                         position == null ? null : position.getJobPositionId(),
                         ic, blankToNull(epfField.getText()), blankToNull(socsoField.getText()),
                         blankToNull(eisField.getText()), joinedPicker.getValue());

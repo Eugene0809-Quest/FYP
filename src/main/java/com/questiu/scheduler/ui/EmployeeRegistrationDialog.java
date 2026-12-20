@@ -7,6 +7,7 @@ import com.questiu.scheduler.model.Employee;
 import com.questiu.scheduler.model.EmploymentType;
 import com.questiu.scheduler.model.JobPosition;
 import com.questiu.scheduler.model.Role;
+import com.questiu.scheduler.util.IdentityFormat;
 import com.questiu.scheduler.util.PasswordHasher;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
@@ -80,10 +81,12 @@ public class EmployeeRegistrationDialog {
         refreshPositions.run();
 
         TextField icField = new TextField();
-        icField.setPromptText("Test data only - use an invented number");
+        icField.setPromptText("e.g. 960418-08-2656 (use an invented number)");
         TextField epfField = new TextField();
         TextField socsoField = new TextField();
+        socsoField.setPromptText("blank = same as IC number");
         TextField eisField = new TextField();
+        eisField.setPromptText("blank = same as IC number");
         DatePicker joinedPicker = new DatePicker(LocalDate.now());
         joinedPicker.setConverter(DateFormats.dayMonthYear());
 
@@ -116,6 +119,15 @@ public class EmployeeRegistrationDialog {
         errorLabel.setStyle("-fx-text-fill: red;");
         errorLabel.setWrapText(true);
         errorLabel.setMaxWidth(280);
+        // A message about one field must not stay on screen after the admin starts fixing it.
+        for (TextField f : List.of(nameField, icField, epfField, socsoField, eisField, bankField,
+                rateField, maxHoursField, usernameField)) {
+            f.textProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
+        }
+        passwordField.textProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
+        confirmField.textProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
+        roleBox.valueProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
+        positionBox.valueProperty().addListener((obs, oldV, newV) -> errorLabel.setText(""));
 
         int r = 0;
         grid.addRow(r++, new Label("Full Name:"), nameField);
@@ -144,8 +156,8 @@ public class EmployeeRegistrationDialog {
                 String name = nameField.getText().trim();
                 Role role = roleBox.getValue();
                 JobPosition position = positionBox.getValue();
-                String ic = icField.getText().trim();
-                String bank = bankField.getText().trim();
+                String ic = IdentityFormat.normaliseIc(icField.getText());
+                String bank = IdentityFormat.normaliseBank(bankField.getText());
                 EmploymentType type = typeBox.getValue();
 
                 if (name.isEmpty() || role == null || type == null) {
@@ -158,6 +170,13 @@ public class EmployeeRegistrationDialog {
                 }
                 if (ic.isEmpty()) {
                     errorLabel.setText("IC number is required (use an invented number for test data).");
+                    return;
+                }
+                String formatError = IdentityFormat.checkIc(ic, LocalDate.now());
+                if (formatError == null) formatError = IdentityFormat.checkBank(bank);
+                if (formatError == null) formatError = IdentityFormat.checkEpf(epfField.getText().trim());
+                if (formatError != null) {
+                    errorLabel.setText(formatError);
                     return;
                 }
 
@@ -194,8 +213,9 @@ public class EmployeeRegistrationDialog {
 
                 Employee newEmp = new Employee(0, name, role.getRoleId(), rate, maxHours, true, bank, type,
                         position == null ? null : position.getJobPositionId(),
-                        ic, blankToNull(epfField.getText()), blankToNull(socsoField.getText()),
-                        blankToNull(eisField.getText()), joinedPicker.getValue());
+                        ic, blankToNull(epfField.getText()),
+                        orDefault(blankToNull(socsoField.getText()), ic),
+                        orDefault(blankToNull(eisField.getText()), ic), joinedPicker.getValue());
                 if (createLogin) {
                     new EmployeeDao().registerWithLogin(newEmp, username,
                             PasswordHasher.hash(passwordField.getText()));
@@ -269,6 +289,11 @@ public class EmployeeRegistrationDialog {
         notice.getDialogPane().setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         notice.getDialogPane().setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         notice.show();
+    }
+
+    /** For Malaysians the SOCSO and EIS numbers are the IC number, so a blank field takes the IC. */
+    private static String orDefault(String value, String fallback) {
+        return value == null ? fallback : value;
     }
 
     private static String blankToNull(String value) {
