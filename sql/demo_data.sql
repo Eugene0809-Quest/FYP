@@ -3,9 +3,9 @@
 -- ALL DATA IS INVENTED (realistic-format IC, bank, EPF and phone numbers that belong to no real person; example e-mail, fictional address).
 -- Run AFTER smartshift_schema.sql, on the freshly created, EMPTY smartshift database.
 --
--- Contents: 2 roles, 7 job positions, 1 company, 11 employees (8 original + 3
+-- Contents: 2 roles, 7 job positions, 1 company, 15 employees (8 original + 7
 -- added), availability, 7 shift preferences, 28 shift templates, 12 constraint
--- rules, 15 public holidays for 2026, 12 logins, 6 leave requests, and ONE
+-- rules, 15 public holidays for 2026, 16 logins, 6 leave requests, and ONE
 -- published sample roster (week of 02/11/2026) with its payroll.
 --
 -- Demo week: Monday 21/12/2026 (Christmas Day, Fri 25/12, is a stored holiday).
@@ -99,6 +99,27 @@ INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `st
 INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (138,11,'THU','11:00:00','22:00:00');
 INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (139,11,'SAT','11:00:00','22:00:00');
 INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (140,11,'SUN','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (141,12,'TUE','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (142,12,'WED','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (143,12,'THU','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (144,12,'FRI','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (145,12,'SAT','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (146,12,'SUN','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (147,13,'WED','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (148,13,'FRI','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (149,13,'SAT','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (150,13,'SUN','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (151,14,'MON','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (152,14,'TUE','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (153,14,'THU','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (154,14,'FRI','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (155,14,'SAT','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (156,14,'SUN','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (157,15,'MON','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (158,15,'TUE','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (159,15,'THU','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (160,15,'SAT','11:00:00','22:00:00');
+INSERT INTO `availability` (`availability_id`, `employee_id`, `day_of_week`, `start_time`, `end_time`) VALUES (161,15,'SUN','11:00:00','22:00:00');
 
 
 INSERT INTO `company` (`company_id`, `company_name`, `registration_no`, `business_type`, `address`, `contact_number`, `email`, `opening_time`, `closing_time`, `description`, `created_at`) VALUES (1,'EugeneFood','TEST-SSM-0001','Restaurant','No. 1, Jalan Contoh, 30000 Ipoh, Perak (fictional address)','05-000 0000','info@eugenefood.example','11:00:00','22:00:00','A fictional single-outlet restaurant in Ipoh, Perak, used as the test company for the SmartShift prototype. Lunch and dinner service, seven days a week.','2026-11-01 22:44:48');
@@ -129,6 +150,10 @@ INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`
 INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (9,2,2,'Priya a/p Subramaniam','991121-08-5678','010-5550009','8004862201','52344964','991121-08-5678','991121-08-5678','FULL_TIME','2025-08-04',12.50,45.00,1,'2026-12-08 02:54:37');
 INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (10,1,5,'Lee Kai Xuan','970214-14-3553','010-5550010','157799605842','05282032','970214-14-3553','970214-14-3553','FULL_TIME','2025-10-13',13.50,45.00,1,'2026-12-08 02:54:37');
 INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (11,2,1,'Hafiz bin Omar','041005-08-4905','013-5550011','21543033873969','08019285','041005-08-4905','041005-08-4905','PART_TIME','2026-01-12',11.00,30.00,1,'2026-12-08 02:54:37');
+INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (12,1,4,'Siti Hajar binti Yusof','001005-08-9490','012-5550012','171056262592','44915414','001005-08-9490','001005-08-9490','FULL_TIME','2026-03-02',11.50,45.00,1,'2026-12-21 10:00:00');
+INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (13,1,5,'Raj a/l Murugan','930819-08-5187','012-5550013','3132553676','27559130','930819-08-5187','930819-08-5187','PART_TIME','2026-05-04',13.00,30.00,1,'2026-12-21 10:00:00');
+INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (14,2,2,'Tan Mei Ling','970523-10-2646','010-5550014','21814669124911','98861733','970523-10-2646','970523-10-2646','FULL_TIME','2026-02-09',12.50,45.00,1,'2026-12-21 10:00:00');
+INSERT INTO `employee` (`employee_id`, `role_id`, `job_position_id`, `full_name`, `ic_number`, `contact_number`, `bank_account_number`, `epf_number`, `socso_number`, `eis_number`, `employment_type`, `date_joined`, `hourly_rate`, `max_hours_week`, `is_active`, `created_at`) VALUES (15,2,1,'Daniel Wong Kah Meng','020111-08-3101','012-5550015','7098180919','25702005','020111-08-3101','020111-08-3101','PART_TIME','2026-08-17',11.00,30.00,1,'2026-12-21 10:00:00');
 
 INSERT INTO `employee_preference` (`preference_id`, `employee_id`, `shift_id`, `preference_level`) VALUES (1,1,1,2);
 INSERT INTO `employee_preference` (`preference_id`, `employee_id`, `shift_id`, `preference_level`) VALUES (2,1,8,-1);
@@ -270,6 +295,10 @@ INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`,
 INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (11,'priya','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Priya a/p Subramaniam','STAFF',9,'2026-12-08 02:54:37');
 INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (12,'kaixuan','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Lee Kai Xuan','STAFF',10,'2026-12-08 02:54:37');
 INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (13,'hafiz','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Hafiz bin Omar','STAFF',11,'2026-12-08 02:54:37');
+INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (14,'sitihajar','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Siti Hajar binti Yusof','STAFF',12,'2026-12-21 10:00:00');
+INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (15,'raj','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Raj a/l Murugan','STAFF',13,'2026-12-21 10:00:00');
+INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (16,'meiling','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Tan Mei Ling','STAFF',14,'2026-12-21 10:00:00');
+INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`, `role`, `employee_id`, `created_at`) VALUES (17,'daniel','10176e7b7b24d317acfcf8d2064cfd2f24e154f7b5a96603077d5ef813d6a6b6','Daniel Wong Kah Meng','STAFF',15,'2026-12-21 10:00:00');
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

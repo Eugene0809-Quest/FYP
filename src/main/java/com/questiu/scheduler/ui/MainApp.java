@@ -983,7 +983,9 @@ public class MainApp extends Application {
                 }
                 javafx.application.Platform.runLater(() -> {
                     employeeTable.setItems(rows);
-                    employeeStatusLabel.setText(employees.size() + " employee(s) loaded.");
+                    long inactiveCount = employees.stream().filter(e -> !e.isActive()).count();
+                    employeeStatusLabel.setText(
+                            EmployeeCountText.describe(employees.size() - inactiveCount, inactiveCount));
                 });
             } catch (Exception ex) {
                 javafx.application.Platform.runLater(() ->
