@@ -12,6 +12,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.layout.BorderPane;
@@ -62,6 +63,10 @@ public class StaffHomeView {
         Tab scheduleTab = new Tab("My Schedule", MyScheduleView.build(user));
         scheduleTab.setClosable(false);
         tabs.getTabs().add(scheduleTab);
+        // Reload on opening, so new rosters and leave requests show without logging in again.
+        scheduleTab.setOnSelectionChanged(e -> {
+            if (scheduleTab.isSelected()) scheduleTab.setContent(MyScheduleView.build(user));
+        });
         Tab leaveTab = new Tab("My Leave", StaffLeavePane.build(user));
         leaveTab.setClosable(false);
         tabs.getTabs().add(leaveTab);
@@ -73,61 +78,116 @@ public class StaffHomeView {
     }
 
     private static Node buildProfile(User user) {
-        VBox box = new VBox(14);
-        box.setPadding(new Insets(20));
-
-        Label heading = new Label("My Profile");
-        heading.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        Label status = new Label();
-        status.setWrapText(true);
-        box.getChildren().add(heading);
-
         if (user.getEmployeeId() == null) {
-            status.setText("This login is not linked to an employee record. Please ask an administrator.");
-            box.getChildren().add(status);
-            return box;
+            return message("This login is not linked to an employee record. Please ask an administrator.");
         }
-
         try {
             Employee e = new EmployeeDao().findById(user.getEmployeeId());
             if (e == null) {
-                status.setText("Your employee record could not be found. Please ask an administrator.");
-                box.getChildren().add(status);
-                return box;
+                return message("Your employee record could not be found. Please ask an administrator.");
             }
             Map<Integer, String> roleNames = new RoleDao().findAll().stream()
                     .collect(Collectors.toMap(Role::getRoleId, Role::getRoleName));
-            Map<Integer, String> positionNames = new JobPositionDao().findNamesById();
-
-            GridPane grid = new GridPane();
-            grid.setHgap(20);
-            grid.setVgap(10);
-            int r = 0;
-            addRow(grid, r++, "Full name", e.getFullName());
-            addRow(grid, r++, "Department", roleNames.get(e.getRoleId()));
-            addRow(grid, r++, "Job position",
-                    e.getJobPositionId() == null ? null : positionNames.get(e.getJobPositionId()));
-            addRow(grid, r++, "Employment type", e.getEmploymentType().name());
-            addRow(grid, r++, "Date joined", e.getDateJoined() == null ? null : DMY.format(e.getDateJoined()));
-            addRow(grid, r++, "IC number", e.getIcNumber());
-            addRow(grid, r++, "EPF number", e.getEpfNumber());
-            addRow(grid, r++, "SOCSO number", e.getSocsoNumber());
-            addRow(grid, r++, "EIS number", e.getEisNumber());
-            addRow(grid, r++, "Bank account", e.getBankAccountNumber());
-            addRow(grid, r++, "Hourly rate (RM)", e.getHourlyRate().toPlainString());
-            addRow(grid, r++, "Max hours per week", e.getMaxWeeklyHours().toPlainString());
-            box.getChildren().add(grid);
+            String position = e.getJobPositionId() == null ? null
+                    : new JobPositionDao().findNamesById().get(e.getJobPositionId());
+            return profile(e, roleNames.get(e.getRoleId()), position);
         } catch (Exception ex) {
-            status.setText("Could not load your profile: " + ex.getMessage());
-            box.getChildren().add(status);
+            return message("Could not load your profile: " + ex.getMessage());
         }
+    }
+
+    private static Node message(String text) {
+        Label label = new Label(text);
+        label.setWrapText(true);
+        VBox box = new VBox(label);
+        box.setPadding(new Insets(20));
         return box;
     }
 
-    private static void addRow(GridPane grid, int row, String label, String value) {
-        Label name = new Label(label + ":");
-        name.setStyle("-fx-font-weight: bold;");
-        Label shown = new Label(value == null || value.isBlank() ? "-" : value);
-        grid.addRow(row, name, shown);
+    private static Node profile(Employee e, String department, String position) {
+        Label name = new Label(e.getFullName());
+        name.setStyle("-fx-font-size: 24px; -fx-font-weight: bold;");
+        VBox header = new VBox(3, name, new Label(shown(position) + "  -  " + shown(department)));
+        header.setPadding(new Insets(14));
+        header.setStyle("-fx-background-color: #e4e4e7;");
+
+        GridPane personal = fields("Full name", e.getFullName(), "Department", department,
+                "Job position", position,
+                "Date joined", e.getDateJoined() == null ? null : DMY.format(e.getDateJoined()));
+        GridPane work = fields(
+                "Employment type", e.getEmploymentType().name().equals("FULL_TIME") ? "Full-time" : "Part-time",
+                "Hourly rate", "RM " + e.getHourlyRate().toPlainString(),
+                "Maximum hours", e.getMaxWeeklyHours().stripTrailingZeros().toPlainString() + " per week");
+        VBox left = card("PERSONAL", personal);
+        VBox right = card("EMPLOYMENT", work);
+        left.setPrefWidth(400);
+        right.setPrefWidth(400);
+        HBox.setHgrow(left, Priority.ALWAYS);
+        HBox.setHgrow(right, Priority.ALWAYS);
+
+        String[] labels = {"IC number", "EPF number", "SOCSO number", "EIS number", "Bank account"};
+        String[] values = {e.getIcNumber(), e.getEpfNumber(), e.getSocsoNumber(), e.getEisNumber(),
+                e.getBankAccountNumber()};
+        GridPane numbers = new GridPane();
+        numbers.setHgap(16);
+        numbers.setVgap(8);
+        Label[] shownValues = new Label[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            shownValues[i] = bold(MaskedText.mask(values[i]));
+            numbers.addRow(i, caption(labels[i]), shownValues[i]);
+        }
+        Button toggle = new Button("Show numbers");
+        boolean[] visible = {false};
+        toggle.setOnAction(event -> {
+            visible[0] = !visible[0];
+            for (int i = 0; i < values.length; i++) {
+                shownValues[i].setText(visible[0] ? shown(values[i]) : MaskedText.mask(values[i]));
+            }
+            toggle.setText(visible[0] ? "Hide numbers" : "Show numbers");
+        });
+        VBox identity = card("IDENTITY AND BANK", numbers);
+        identity.getChildren().add(toggle);
+
+        VBox box = new VBox(12, header, new HBox(12, left, right), identity);
+        box.setPadding(new Insets(16));
+        ScrollPane scroll = new ScrollPane(box);
+        scroll.setFitToWidth(true);
+        return scroll;
+    }
+
+    private static GridPane fields(String... pairs) {
+        GridPane grid = new GridPane();
+        grid.setHgap(16);
+        grid.setVgap(8);
+        for (int i = 0; i < pairs.length; i += 2) {
+            grid.addRow(i / 2, caption(pairs[i]), bold(shown(pairs[i + 1])));
+        }
+        return grid;
+    }
+
+    private static VBox card(String title, Node content) {
+        Label heading = new Label(title);
+        heading.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #52525b;");
+        VBox card = new VBox(9, heading, content);
+        card.setPadding(new Insets(14));
+        card.setStyle("-fx-background-color: white; -fx-border-color: #e4e4e7;");
+        return card;
+    }
+
+    private static Label caption(String text) {
+        Label label = new Label(text);
+        label.setStyle("-fx-text-fill: #71717a;");
+        label.setMinWidth(115);
+        return label;
+    }
+
+    private static Label bold(String text) {
+        Label label = new Label(text);
+        label.setStyle("-fx-font-weight: bold;");
+        return label;
+    }
+
+    private static String shown(String value) {
+        return value == null || value.isBlank() ? "-" : value;
     }
 }

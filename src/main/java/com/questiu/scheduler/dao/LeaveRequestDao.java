@@ -1,5 +1,6 @@
 package com.questiu.scheduler.dao;
 
+import com.questiu.scheduler.model.LeaveAttachment;
 import com.questiu.scheduler.model.LeaveRequest;
 import com.questiu.scheduler.model.LeaveStatus;
 import com.questiu.scheduler.model.LeaveType;
@@ -116,10 +117,43 @@ public class LeaveRequestDao {
      */
     public int create(int employeeId, LeaveType type, LocalDate start, LocalDate end, String reason,
                       LeaveStatus status, Integer decidedByUserId, String adminNote) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            return insert(conn, employeeId, type, start, end, reason, status, decidedByUserId, adminNote);
+        }
+    }
+
+    /** A PENDING staff request with its file: both are saved, or neither is. */
+    public int createWithAttachment(int employeeId, LeaveType type, LocalDate start, LocalDate end,
+                                    String reason, LeaveAttachment file) throws SQLException {
+        try (Connection conn = DatabaseConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                int leaveId = insert(conn, employeeId, type, start, end, reason,
+                        LeaveStatus.PENDING, null, null);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO leave_attachment (leave_id, file_name, mime_type, content) "
+                        + "VALUES (?, ?, ?, ?)")) {
+                    ps.setInt(1, leaveId);
+                    ps.setString(2, file.fileName());
+                    ps.setString(3, file.mimeType());
+                    ps.setBytes(4, file.content());
+                    ps.executeUpdate();
+                }
+                conn.commit();
+                return leaveId;
+            } catch (SQLException ex) {
+                conn.rollback();
+                throw ex;
+            }
+        }
+    }
+
+    private int insert(Connection conn, int employeeId, LeaveType type, LocalDate start, LocalDate end,
+                       String reason, LeaveStatus status, Integer decidedByUserId, String adminNote)
+            throws SQLException {
         String sql = "INSERT INTO leave_request (employee_id, leave_type, start_date, end_date, reason, " +
                      "status, decided_by, decided_at, admin_note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DatabaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, employeeId);
             ps.setString(2, type.name());
             ps.setDate(3, Date.valueOf(start));

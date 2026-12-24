@@ -399,6 +399,18 @@ CREATE TABLE leave_request (
     CONSTRAINT chk_leave_dates CHECK (end_date >= start_date)
 ) ENGINE=InnoDB;
 
+-- Optional medical certificate for a leave request (migration 014)
+CREATE TABLE leave_attachment (
+    leave_id        INT PRIMARY KEY,
+    file_name       VARCHAR(100) NOT NULL,
+    mime_type       VARCHAR(50) NOT NULL,
+    content         MEDIUMBLOB NOT NULL,
+    uploaded_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_attachment_leave
+        FOREIGN KEY (leave_id) REFERENCES leave_request(leave_id)
+        ON UPDATE CASCADE ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 -- ------------------------------------------------------------
 -- Cross-table rules: user_account is created before employee, so the
 -- link from a login to an employee is added here. MySQL forbids CHECK

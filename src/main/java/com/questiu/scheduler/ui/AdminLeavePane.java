@@ -1,6 +1,7 @@
 package com.questiu.scheduler.ui;
 
 import com.questiu.scheduler.dao.EmployeeDao;
+import com.questiu.scheduler.dao.LeaveAttachmentDao;
 import com.questiu.scheduler.dao.LeaveRequestDao;
 import com.questiu.scheduler.model.Employee;
 import com.questiu.scheduler.model.LeaveRequest;
@@ -21,6 +22,8 @@ import javafx.util.StringConverter;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
@@ -55,8 +58,11 @@ public class AdminLeavePane {
         TableView<LeaveRequest> table = new TableView<>();
         VBox.setVgrow(table, Priority.ALWAYS);
 
+        Set<Integer> withFile = new HashSet<>();
         Runnable reload = () -> {
             try {
+                withFile.clear();
+                withFile.addAll(new LeaveAttachmentDao().findLeaveIds());
                 table.setItems(FXCollections.observableArrayList(
                         new LeaveRequestDao().findAll(pendingOnly.isSelected())));
             } catch (Exception ex) {
@@ -68,10 +74,10 @@ public class AdminLeavePane {
 
         // Dates and days share one column, and the decider sits beside the status, so the table
         // fits the window without sideways scrolling or cut-off buttons.
-        table.getColumns().add(column("Employee", 125, r -> r.getEmployeeName()));
+        table.getColumns().add(column("Employee", 115, r -> r.getEmployeeName()));
         table.getColumns().add(column("Type", 95, r -> r.getLeaveType().toString()));
-        table.getColumns().add(column("Dates", 180, AdminLeavePane::datesText));
-        table.getColumns().add(column("Status", 150, AdminLeavePane::statusText));
+        table.getColumns().add(column("Dates", 165, AdminLeavePane::datesText));
+        table.getColumns().add(column("Status", 140, AdminLeavePane::statusText));
         table.getColumns().add(column("Reason", 115, r -> orBlank(r.getReason())));
         table.getColumns().add(column("Note", 100, r -> orBlank(r.getAdminNote())));
 
@@ -113,6 +119,24 @@ public class AdminLeavePane {
         // The Approve / Reject / Cancel buttons come right after Status, so they stay visible even in a
         // narrow window; the long Reason and Note text is what scrolls off to the right.
         table.getColumns().add(4, decisionCol);
+
+        TableColumn<LeaveRequest, Void> fileCol = new TableColumn<>("MC");
+        fileCol.setPrefWidth(65);
+        fileCol.setCellFactory(col -> new TableCell<>() {
+            private final Button viewButton = new Button("View");
+            {
+                viewButton.setStyle("-fx-padding: 4 10 4 10;");
+                viewButton.setOnAction(e -> AttachmentViewer.open(getScene().getWindow(),
+                        getTableView().getItems().get(getIndex()).getLeaveId()));
+            }
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(!empty && withFile.contains(getTableView().getItems().get(getIndex()).getLeaveId())
+                        ? viewButton : null);
+            }
+        });
+        table.getColumns().add(5, fileCol);
 
         box.getChildren().addAll(heading, controls, message, table, buildRecordForm(admin, message, reload));
         reload.run();

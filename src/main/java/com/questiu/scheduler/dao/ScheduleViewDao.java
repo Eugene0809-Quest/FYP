@@ -146,6 +146,20 @@ public class ScheduleViewDao {
                 employeeId);
     }
 
+    /** The Mondays of every week that has a published roster. */
+    public java.util.Set<LocalDate> findPublishedWeeks() throws SQLException {
+        java.util.Set<LocalDate> weeks = new java.util.HashSet<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT DISTINCT week_start_date FROM schedule WHERE status = 'APPROVED'");
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                weeks.add(rs.getDate(1).toLocalDate());
+            }
+        }
+        return weeks;
+    }
+
     private List<ShiftRow> queryShifts(String sql, int id) throws SQLException {
         List<ShiftRow> result = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
