@@ -116,4 +116,11 @@ class DashboardDataTest {
         assertEquals("RM0.00", DashboardData.money(0));
         assertTrue(DashboardData.money(1234567.5).startsWith("RM1,234,567"));
     }
+
+    @org.junit.jupiter.api.Test
+    void aSavedWeekKeepsItsOwnTotalAfterTheStaffingNumbersChange() {
+        org.junit.jupiter.api.Assertions.assertEquals(42, DashboardData.savedPositionsTotal(42, 100.0, 61));
+        org.junit.jupiter.api.Assertions.assertEquals(42, DashboardData.savedPositionsTotal(39, 92.86, 30));
+        org.junit.jupiter.api.Assertions.assertEquals(61, DashboardData.savedPositionsTotal(42, null, 61));
+    }
 }

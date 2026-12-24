@@ -111,6 +111,15 @@ public final class DashboardData {
     public String scheduleStatus;
     public int positionsTotal;
     public int positionsFilled;
+
+    /**
+     * How many places a saved roster had to fill, worked back from its filled
+     * places and saved coverage. Falls back to today's number without a report.
+     */
+    public static int savedPositionsTotal(int filled, Double coveragePercent, int currentTotal) {
+        if (coveragePercent == null || coveragePercent <= 0 || filled <= 0) return currentTotal;
+        return (int) Math.max(filled, Math.round(filled * 100.0 / coveragePercent));
+    }
     /** Hard-rule violations from the saved compliance report; null when no report exists. */
     public Integer hardViolations;
     /** Null when no roster is saved or it has no payroll rows. */

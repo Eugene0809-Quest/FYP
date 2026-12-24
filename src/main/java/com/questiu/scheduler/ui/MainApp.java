@@ -191,6 +191,8 @@ public class MainApp extends Application {
         shell.addGroup("SCHEDULING");
         shell.addScreen(AdminShell.Screen.ROSTER, "Roster & Payroll", rosterScreen);
         shell.addFreshScreen(AdminShell.Screen.SAVED, "Saved Schedules", () -> new SavedSchedulesPane(loggedInUser));
+        shell.addFreshScreen(AdminShell.Screen.STAFFING, "Staffing Needs",
+                () -> StaffingNeedsPane.build(this::forgetGeneratedRoster));
         shell.addScreen(AdminShell.Screen.HOLIDAYS, "Public Holidays", holidaysScreen);
         shell.addGroup("PEOPLE");
         shell.addScreen(AdminShell.Screen.EMPLOYEES, "Employees", employeesScreen);
@@ -366,6 +368,20 @@ public class MainApp extends Application {
         });
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /** After the staffing numbers change: an unsaved roster was made with the old ones, so drop it. */
+    private void forgetGeneratedRoster() {
+        lastAssignments = null;
+        lastPayroll = null;
+        lastShiftsById = null;
+        lastWeekStart = null;
+        saveButton.setDisable(true);
+        payrollTable.getItems().clear();
+        summaryPane.clear();
+        manualPane = null;
+        refreshRosterModeView();
+        loadShiftDataForRoster();
     }
 
     /** employeeId -> days of the roster week (1-7) on approved leave; same source the automatic mode uses. */

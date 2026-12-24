@@ -54,7 +54,10 @@ public class DashboardDao {
             data.scheduleId = chosen.getScheduleId();
             data.scheduleStatus = chosen.getStatus();
             List<ScheduleViewDao.ShiftRow> rows = scheduleDao.findAssignments(chosen.getScheduleId());
-            data.positionsFilled = Math.min(rows.size(), totalPositions);
+            // Judge a saved week by the coverage saved with it, not by today's staffing numbers.
+            data.positionsTotal = DashboardData.savedPositionsTotal(
+                    rows.size(), readCoverage(chosen.getScheduleId()), totalPositions);
+            data.positionsFilled = Math.min(rows.size(), data.positionsTotal);
             for (ScheduleViewDao.ShiftRow r : rows) hoursByName.merge(r.getEmployeeName(), r.getHours(), Double::sum);
             data.hardViolations = readHardViolations(chosen.getScheduleId());
             data.costs = readCosts(chosen.getScheduleId());
@@ -97,6 +100,18 @@ public class DashboardDao {
             ps.setInt(1, scheduleId);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? rs.getInt("hard_violations") : null;
+            }
+        }
+    }
+
+    /** The coverage percentage saved with the roster; null for a roster without a report. */
+    private Double readCoverage(int scheduleId) throws SQLException {
+        String sql = "SELECT coverage_percent FROM compliance_report WHERE schedule_id = ?";
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, scheduleId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getDouble(1) : null;
             }
         }
     }

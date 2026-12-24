@@ -27,12 +27,12 @@ import java.util.function.Supplier;
  * Two kinds of screen:
  *  - fixed: built once and kept (the roster screen keeps the roster you just generated);
  *  - fresh: rebuilt every time it is opened, so it always shows current data
- *    (Dashboard, Saved Schedules, Leave Requests).
+ *    (Dashboard, Saved Schedules, Staffing Needs, Leave Requests).
  */
 public final class AdminShell extends BorderPane {
 
     /** The screens reachable from the sidebar. */
-    public enum Screen { DASHBOARD, ROSTER, SAVED, HOLIDAYS, EMPLOYEES, LEAVE, WEIGHTS }
+    public enum Screen { DASHBOARD, ROSTER, SAVED, STAFFING, HOLIDAYS, EMPLOYEES, LEAVE, WEIGHTS }
 
     private final VBox nav = new VBox(2);
     private final ToggleGroup group = new ToggleGroup();
