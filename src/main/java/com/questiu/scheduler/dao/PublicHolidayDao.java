@@ -1,6 +1,7 @@
 package com.questiu.scheduler.dao;
 
 import com.questiu.scheduler.model.PublicHoliday;
+import com.questiu.scheduler.util.HolidayCalendar;
 
 import java.sql.Connection;
 import java.sql.Date;
@@ -21,7 +22,12 @@ import java.util.Set;
  */
 public class PublicHolidayDao {
 
+    /** Automatic holidays (HolidayCalendar) together with the ones saved in the database. */
     public List<PublicHoliday> findAll() throws SQLException {
+        return HolidayCalendar.merge(findSaved(), LocalDate.now().getYear() + 5);
+    }
+
+    private List<PublicHoliday> findSaved() throws SQLException {
         String sql = "SELECT holiday_id, holiday_date, description FROM public_holiday ORDER BY holiday_date";
         List<PublicHoliday> result = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getConnection();
