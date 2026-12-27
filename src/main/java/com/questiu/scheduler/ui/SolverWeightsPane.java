@@ -74,7 +74,7 @@ public final class SolverWeightsPane extends ScrollPane {
         HBox buttons = new HBox(10, saveButton, defaultsButton, reloadButton);
 
         message.setWrapText(true);
-        Label foot = new Label("Changes apply the next time you click Generate Roster & Payroll. "
+        Label foot = new Label("Changes apply the next time the manager generates a roster. "
                 + "Rosters that are already saved keep the weights they were made with.");
         foot.getStyleClass().add("status-label");
         foot.setWrapText(true);

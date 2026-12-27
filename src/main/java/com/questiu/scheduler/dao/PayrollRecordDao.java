@@ -4,7 +4,9 @@ import com.questiu.scheduler.model.PayrollRecord;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -15,6 +17,31 @@ import java.util.List;
  * computed by the database itself.
  */
 public class PayrollRecordDao {
+
+    /** One saved pay line, as shown on the HR Payroll screen. */
+    public record Line(String employee, double hours, double overtimeHours, double holidayPay, double gross,
+                       double epf, double socso, double eis, double net, double employerCost) {}
+
+    public List<Line> findBySchedule(int scheduleId) throws SQLException {
+        String sql = "SELECT e.full_name, p.regular_hours + p.overtime_hours + p.holiday_hours AS hours, " +
+                "p.overtime_hours, p.holiday_pay, p.total_pay, p.employee_epf, p.employee_socso, " +
+                "p.employee_eis, p.net_pay, p.employer_total_cost " +
+                "FROM payroll_record p JOIN employee e ON e.employee_id = p.employee_id " +
+                "WHERE p.schedule_id = ? ORDER BY e.employee_id";
+        List<Line> lines = new ArrayList<>();
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, scheduleId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    lines.add(new Line(rs.getString(1), rs.getDouble(2), rs.getDouble(3), rs.getDouble(4),
+                            rs.getDouble(5), rs.getDouble(6), rs.getDouble(7), rs.getDouble(8),
+                            rs.getDouble(9), rs.getDouble(10)));
+                }
+            }
+        }
+        return lines;
+    }
 
     public void saveAll(int scheduleId, List<PayrollRecord> payroll) throws SQLException {
         String sql = "INSERT INTO payroll_record (" +

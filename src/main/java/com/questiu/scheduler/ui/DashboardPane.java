@@ -60,6 +60,9 @@ public final class DashboardPane extends ScrollPane {
     private final LocalDate today;
     private LocalDate week;
     private int requestId = 0;
+    private boolean showPay = true;
+    private boolean manageTime = true;
+    private final Button generate = new Button("Generate roster");
 
     private final Label weekLabel = new Label();
     private final Label crumb = new Label();
@@ -94,14 +97,13 @@ public final class DashboardPane extends ScrollPane {
         next.setOnAction(e -> goTo(week.plusWeeks(1)));
         weekLabel.getStyleClass().add("week-label");
         Button nextWeek = new Button("Next Week");
-        nextWeek.setOnAction(e -> goTo(DashboardData.nextMonday(today)));
+        nextWeek.setOnAction(e -> goTo(week.plusWeeks(1)));
         HBox navigator = new HBox(6, prev, weekLabel, next, nextWeek);
         navigator.setAlignment(Pos.CENTER);
         navigator.getStyleClass().add("week-nav");
 
-        Button generate = new Button("Generate roster");
         generate.getStyleClass().add("primary-button");
-        generate.setTooltip(new Tooltip("Opens Roster & Payroll for this week. Nothing is saved until you click Save."));
+        generate.setTooltip(new Tooltip("Opens the Roster screen for this week. Nothing is saved until you click Save."));
         generate.setOnAction(e -> actions.generate(week));
 
         Region spacer = new Region();
@@ -116,6 +118,14 @@ public final class DashboardPane extends ScrollPane {
 
         updateWeekLabels();
         refresh();
+    }
+
+    /** Hides pay from the manager, and roster and leave work from HR. */
+    void limitTo(boolean showPay, boolean manageTime) {
+        this.showPay = showPay;
+        this.manageTime = manageTime;
+        generate.setVisible(manageTime);
+        generate.setManaged(manageTime);
     }
 
     private void goTo(LocalDate newWeek) {
@@ -154,7 +164,7 @@ public final class DashboardPane extends ScrollPane {
 
     private void render(DashboardData d) {
         body.getChildren().setAll(greetingRow(d), cards(d), chartsRow(d));
-        if (!d.pendingLeave.isEmpty()) body.getChildren().add(pendingPanel(d));
+        if (manageTime && !d.pendingLeave.isEmpty()) body.getChildren().add(pendingPanel(d));
     }
 
     private Node greetingRow(DashboardData d) {
@@ -175,7 +185,7 @@ public final class DashboardPane extends ScrollPane {
             long days = DashboardData.daysAway(d.today, h.date);
             String when = days == 0 ? "today" : days == 1 ? "tomorrow" : days + " days away";
             Label banner = new Label("Next holiday: " + h.description + " (" + h.date.format(SHORT_DATE)
-                    + ") \u00b7 " + when + " \u00b7 2\u00d7 pay");
+                    + ") \u00b7 " + when + (showPay ? " \u00b7 2\u00d7 pay" : ""));
             banner.getStyleClass().add("banner");
             row.getChildren().add(banner);
         }
@@ -191,17 +201,19 @@ public final class DashboardPane extends ScrollPane {
             cc.setPercentWidth(50);
             grid.getColumnConstraints().add(cc);
         }
-        grid.add(coverageCard(d), 0, 0);
-        grid.add(costCard(d), 1, 0);
-        grid.add(staffCard(d), 0, 1);
-        grid.add(leaveCard(d), 1, 1);
+        List<Node> shown = new ArrayList<>();
+        shown.add(coverageCard(d));
+        if (showPay) shown.add(costCard(d));
+        shown.add(staffCard(d));
+        if (manageTime) shown.add(leaveCard(d));
+        for (int i = 0; i < shown.size(); i++) grid.add(shown.get(i), i % 2, i / 2);
         return grid;
     }
 
     private Node coverageCard(DashboardData d) {
         if (!d.hasRoster()) {
             return card("Roster coverage", "\u2014", "No roster saved for this week yet",
-                    chip("Click Generate roster to create one", "chip-muted"));
+                    chip(manageTime ? "Click Generate roster to create one" : "Waiting for the manager", "chip-muted"));
         }
         int pct = DashboardData.coveragePercent(d.positionsFilled, d.positionsTotal);
         Label compliance;
@@ -252,6 +264,11 @@ public final class DashboardPane extends ScrollPane {
 
     private Node chartsRow(DashboardData d) {
         Node hours = hoursPanel(d);
+        if (!showPay) {
+            HBox alone = new HBox(hours);
+            HBox.setHgrow(hours, Priority.ALWAYS);
+            return alone;
+        }
         Node cost = costPanel(d);
         HBox row = new HBox(14, hours, cost);
         HBox.setHgrow(hours, Priority.ALWAYS);

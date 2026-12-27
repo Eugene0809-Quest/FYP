@@ -84,7 +84,7 @@ public class MainApp extends Application {
 
     // --- Roster & Payroll tab ---
     private final TableView<PayrollRow> payrollTable = new TableView<>();
-    private final Label statusLabel = new Label("Ready. Click 'Generate Roster & Payroll' to run.");
+    private final Label statusLabel = new Label("Ready. Click 'Generate Roster' to run.");
     private final RadioButton autoRadio = new RadioButton("Auto-generate");
     private final RadioButton manualRadio = new RadioButton("Manual");
     // Rosters are normally planned for the coming week, so the picker starts on next Monday.
@@ -157,6 +157,12 @@ public class MainApp extends Application {
             return;
         }
         currentUser = loggedInUser;
+        UserRole role = loggedInUser.getRole();
+        boolean seesPay = AccessPolicy.seesPay(role);
+        boolean managesTime = AccessPolicy.managesTime(role);
+        boolean managesRecords = AccessPolicy.managesStaffRecords(role);
+        Set<AdminShell.Screen> allowed = AccessPolicy.screens(role);
+        forgetLastResult(); // never show the previous user's unsaved result
         String dbName = com.questiu.scheduler.dao.DatabaseConnection.databaseName();
         String testNote = "smartshift".equals(dbName) ? null : "TEST DATABASE: " + dbName;
         String hours = company != null && company.getOpeningTime() != null && company.getClosingTime() != null
@@ -164,10 +170,11 @@ public class MainApp extends Application {
                 : null;
 
         // Screens that keep their state are built once; the others are rebuilt each time they open.
-        Node rosterScreen = buildRosterTab();
+        Node rosterScreen = allowed.contains(AdminShell.Screen.ROSTER) ? buildRosterTab() : null;
         Node employeesScreen = buildEmployeesTab(stage);
-        Node holidaysScreen = new PublicHolidayPane();
-        Node weightsScreen = new SolverWeightsPane();
+        PublicHolidayPane holidaysScreen = new PublicHolidayPane();
+        if (!managesRecords) holidaysScreen.viewOnly(); // only HR changes holidays
+        Node weightsScreen = allowed.contains(AdminShell.Screen.WEIGHTS) ? new SolverWeightsPane() : null;
 
         shell = new AdminShell(company != null ? company.getCompanyName() : "SmartShift", testNote,
                 loggedInUser.getFullName(), String.valueOf(loggedInUser.getRole()),
@@ -186,19 +193,44 @@ public class MainApp extends Application {
         DashboardDao dashboardDao = new DashboardDao();
 
         shell.addGroup("OVERVIEW");
-        shell.addFreshScreen(AdminShell.Screen.DASHBOARD, "Dashboard",
-                () -> new DashboardPane(loggedInUser.getFullName(), hours, dashboardDao::load, dashboardActions));
-        shell.addGroup("SCHEDULING");
-        shell.addScreen(AdminShell.Screen.ROSTER, "Roster & Payroll", rosterScreen);
-        shell.addFreshScreen(AdminShell.Screen.SAVED, "Saved Schedules", () -> new SavedSchedulesPane(loggedInUser));
-        shell.addFreshScreen(AdminShell.Screen.STAFFING, "Staffing Needs",
-                () -> StaffingNeedsPane.build(this::forgetGeneratedRoster));
+        shell.addFreshScreen(AdminShell.Screen.DASHBOARD, "Dashboard", () -> {
+            DashboardPane pane = new DashboardPane(loggedInUser.getFullName(), hours, dashboardDao::load, dashboardActions);
+            pane.limitTo(seesPay, managesTime);
+            return pane;
+        });
+        shell.addGroup(managesTime ? "SCHEDULING" : "PAY AND ROSTERS");
+        if (allowed.contains(AdminShell.Screen.ROSTER)) {
+            shell.addScreen(AdminShell.Screen.ROSTER, "Roster", rosterScreen);
+        }
+        if (allowed.contains(AdminShell.Screen.PAYROLL)) {
+            shell.addFreshScreen(AdminShell.Screen.PAYROLL, "Payroll", PayrollPane::new);
+        }
+        shell.addFreshScreen(AdminShell.Screen.SAVED, "Saved Schedules", () -> {
+            SavedSchedulesPane pane = new SavedSchedulesPane(loggedInUser);
+            if (!managesTime) pane.viewOnly();
+            return pane;
+        });
+        if (allowed.contains(AdminShell.Screen.STAFFING)) {
+            shell.addFreshScreen(AdminShell.Screen.STAFFING, "Staffing Needs",
+                    () -> StaffingNeedsPane.build(this::forgetGeneratedRoster));
+        }
         shell.addScreen(AdminShell.Screen.HOLIDAYS, "Public Holidays", holidaysScreen);
         shell.addGroup("PEOPLE");
         shell.addScreen(AdminShell.Screen.EMPLOYEES, "Employees", employeesScreen);
-        shell.addFreshScreen(AdminShell.Screen.LEAVE, "Leave Requests", () -> AdminLeavePane.build(loggedInUser));
-        shell.addGroup("SYSTEM");
-        shell.addScreen(AdminShell.Screen.WEIGHTS, "Solver Weights", weightsScreen);
+        if (allowed.contains(AdminShell.Screen.LEAVE)) {
+            shell.addFreshScreen(AdminShell.Screen.LEAVE, "Leave Requests", () -> AdminLeavePane.build(loggedInUser));
+        }
+        shell.addGroup("MESSAGES");
+        shell.addFreshScreen(AdminShell.Screen.FEEDBACK, "Feedback",
+                () -> new FeedbackPane(loggedInUser, shell::refreshLeaveBadge));
+        if (role != UserRole.ADMIN) {
+            shell.setFeedbackCounter(() -> new com.questiu.scheduler.dao.FeedbackDao().countOpen(role));
+        }
+        if (allowed.contains(AdminShell.Screen.WEIGHTS)) {
+            shell.addGroup("SYSTEM");
+            shell.addScreen(AdminShell.Screen.WEIGHTS, "Solver Weights", weightsScreen);
+            shell.addFreshScreen(AdminShell.Screen.ACCOUNTS, "Accounts", AccountsPane::new);
+        }
 
         Scene scene = new Scene(shell, 1250, 720);
         applyStyles(scene);
@@ -257,7 +289,7 @@ public class MainApp extends Application {
             });
         }
 
-        Button generateButton = new Button("Generate Roster & Payroll");
+        Button generateButton = new Button("Generate Roster");
         generateButton.getStyleClass().add("primary-button");
         generateButton.setOnAction(e -> {
             if (manualRadio.isSelected()) {
@@ -337,6 +369,10 @@ public class MainApp extends Application {
         payrollTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         nameCol.setPrefWidth(190);
         nameCol.setMinWidth(120);
+        boolean seesPay = AccessPolicy.seesPay(currentUser.getRole());
+        for (TableColumn<PayrollRow, String> c : List.of(holidayCol, payCol, epfCol, socsoCol, eisCol, netPayCol)) {
+            c.setVisible(seesPay);
+        }
         for (TableColumn<PayrollRow, String> c : List.of(hoursCol, otCol, holidayCol, payCol, epfCol, socsoCol, eisCol, netPayCol)) {
             c.setPrefWidth(105);
             c.setMinWidth(66);
@@ -368,6 +404,20 @@ public class MainApp extends Application {
         });
         worker.setDaemon(true);
         worker.start();
+    }
+
+    /** Drops any unsaved result. */
+    private void forgetLastResult() {
+        lastAssignments = null;
+        lastPayroll = null;
+        lastShiftsById = null;
+        lastWeekStart = null;
+        manualPane = null;
+        saveButton.setDisable(true);
+        payrollTable.getItems().clear();
+        summaryPane.clear();
+        autoRadio.setSelected(true);
+        statusLabel.setText("Ready. Click 'Generate Roster' to run the CP-SAT solver.");
     }
 
     /** After the staffing numbers change: an unsaved roster was made with the old ones, so drop it. */
@@ -412,7 +462,7 @@ public class MainApp extends Application {
                     pane.setWarningText(cleared.isEmpty() ? ""
                             : "Picks cleared because of approved leave:\n" + String.join("\n", cleared));
                     if (manualRadio.isSelected()) {
-                        statusLabel.setText("Pick who works each shift, then click 'Generate Roster & Payroll'. "
+                        statusLabel.setText("Pick who works each shift, then click 'Generate Roster'. "
                                 + "Week " + weekStart + ": approved leave hides " + leaveDayCount + " employee-day(s) from the lists.");
                     }
                 });
@@ -448,7 +498,7 @@ public class MainApp extends Application {
                 StatusSummaryPane.item("Holidays this week", String.valueOf(holidaysThisWeek)),
                 StatusSummaryPane.item("Leave days respected", String.valueOf(leaveDayCount))));
         rows.put("Preferences", preferenceItems(prefScore));
-        rows.put("Payroll", List.of(
+        if (AccessPolicy.seesPay(currentUser.getRole())) rows.put("Payroll", List.of(
                 StatusSummaryPane.item("Net payroll", money(totalNet)),
                 StatusSummaryPane.item("Employer cost", money(totalEmployerCost))));
         summaryPane.showRows(rows);
@@ -472,7 +522,7 @@ public class MainApp extends Application {
                 StatusSummaryPane.item("Week starting", weekStart.format(DMY)),
                 StatusSummaryPane.item("Holidays this week", String.valueOf(holidaysThisWeek))));
         rows.put("Preferences", preferenceItems(prefScore));
-        rows.put("Payroll", List.of(
+        if (AccessPolicy.seesPay(currentUser.getRole())) rows.put("Payroll", List.of(
                 StatusSummaryPane.item("Net payroll", money(totalNet)),
                 StatusSummaryPane.item("Employer cost", money(totalEmployerCost))));
         summaryPane.showRows(rows);
@@ -510,10 +560,10 @@ public class MainApp extends Application {
                 split.setDividerPositions(0.65);
                 rosterContent.setCenter(split);
             }
-            statusLabel.setText("Pick who works each shift, then click 'Generate Roster & Payroll'.");
+            statusLabel.setText("Pick who works each shift, then click 'Generate Roster'.");
         } else {
             rosterContent.setCenter(payrollTable);
-            statusLabel.setText("Ready. Click 'Generate Roster & Payroll' to run the CP-SAT solver.");
+            statusLabel.setText("Ready. Click 'Generate Roster' to run the CP-SAT solver.");
         }
     }
 
@@ -737,7 +787,7 @@ public class MainApp extends Application {
      */
     private void saveToDatabase() {
         if (lastAssignments == null || lastPayroll == null || lastShiftsById == null || lastWeekStart == null) {
-            statusLabel.setText("Nothing to save yet - click 'Generate Roster & Payroll' first.");
+            statusLabel.setText("Nothing to save yet - click 'Generate Roster' first.");
             return;
         }
         final List<RosterAssignment> assignmentsToSave = lastAssignments;
@@ -831,6 +881,13 @@ public class MainApp extends Application {
                 statutoryColumns.forEach(c -> c.setVisible(showStatutoryCheck.isSelected())));
         javafx.scene.layout.FlowPane topBar = new javafx.scene.layout.FlowPane(10, 8, registerButton, editButton,
                 activeButton, refreshButton, showStatutoryCheck, employeeStatusLabel);
+        if (!AccessPolicy.managesStaffRecords(currentUser.getRole())) {
+            // Only HR changes staff records.
+            topBar.getChildren().removeAll(registerButton, editButton, activeButton);
+        }
+        if (!AccessPolicy.seesPay(currentUser.getRole())) {
+            topBar.getChildren().remove(showStatutoryCheck);
+        }
         topBar.setPadding(new Insets(10));
         topBar.setAlignment(Pos.CENTER_LEFT);
 
@@ -945,6 +1002,12 @@ public class MainApp extends Application {
         statutoryColumns.clear();
         statutoryColumns.addAll(List.of(idCol, usernameCol, icCol, epfCol, socsoCol, eisCol, joinedCol, bankCol));
         statutoryColumns.forEach(c -> c.setVisible(showStatutoryCheck.isSelected()));
+        if (!AccessPolicy.seesPay(currentUser.getRole())) {
+            for (TableColumn<EmployeeRow, String> c : List.of(rateCol, icCol, epfCol, socsoCol, eisCol, bankCol)) {
+                c.setVisible(false);
+            }
+        }
+        actionsCol.setVisible(AccessPolicy.managesTime(currentUser.getRole()));
     }
 
     private void openRegistrationDialog(Stage owner) {
@@ -975,6 +1038,7 @@ public class MainApp extends Application {
                 List<Employee> employees = new EmployeeDao().findAll();
 
                 ObservableList<EmployeeRow> rows = FXCollections.observableArrayList();
+                boolean seesPay = AccessPolicy.seesPay(currentUser.getRole());
                 for (Employee e : employees) {
                     String jobPosition = e.getJobPositionId() == null
                             ? "(not set)"
@@ -985,13 +1049,13 @@ public class MainApp extends Application {
                             roleNamesById.getOrDefault(e.getRoleId(), "Role #" + e.getRoleId()),
                             jobPosition,
                             e.getEmploymentType() == EmploymentType.PART_TIME ? "Part-time" : "Full-time",
-                            e.getHourlyRate().toPlainString(),
+                            seesPay ? e.getHourlyRate().toPlainString() : "",
                             e.getMaxWeeklyHours().toPlainString(),
-                            orBlank(e.getBankAccountNumber()),
-                            orBlank(e.getIcNumber()),
-                            orBlank(e.getEpfNumber()),
-                            orBlank(e.getSocsoNumber()),
-                            orBlank(e.getEisNumber()),
+                            seesPay ? orBlank(e.getBankAccountNumber()) : "",
+                            seesPay ? orBlank(e.getIcNumber()) : "",
+                            seesPay ? orBlank(e.getEpfNumber()) : "",
+                            seesPay ? orBlank(e.getSocsoNumber()) : "",
+                            seesPay ? orBlank(e.getEisNumber()) : "",
                             e.getDateJoined() == null ? "" : e.getDateJoined().toString(),
                             e.isActive() ? "Active" : "Inactive",
                             usernames.getOrDefault(e.getEmployeeId(), "(none)")

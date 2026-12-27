@@ -44,6 +44,8 @@ public class PublicHolidayPane extends BorderPane {
     private final Button previous = new Button("<");
     private final Button next = new Button(">");
 
+    private final ToggleButton extra = new ToggleButton("Add extra holiday");
+    private boolean viewOnly;
     private List<PublicHoliday> holidays = List.of();
     private int year;
 
@@ -81,7 +83,6 @@ public class PublicHolidayPane extends BorderPane {
             descField.clear();
         });
 
-        ToggleButton extra = new ToggleButton("Add extra holiday");
         extra.setOnAction(e -> {
             addBar.setVisible(extra.isSelected());
             addBar.setManaged(extra.isSelected());
@@ -106,6 +107,14 @@ public class PublicHolidayPane extends BorderPane {
 
         draw();
         refresh();
+    }
+
+    /** Manager: the calendar without adding or removing. */
+    void viewOnly() {
+        viewOnly = true;
+        extra.setVisible(false);
+        extra.setManaged(false);
+        draw();
     }
 
     /** Shows the given holidays. */
@@ -163,7 +172,7 @@ public class PublicHolidayPane extends BorderPane {
                 day.setStyle("-fx-background-color: #333333; -fx-background-radius: 12;"
                         + " -fx-text-fill: white; -fx-font-weight: bold;");
                 day.setTooltip(new Tooltip(holiday.getDescription()));
-                if (holiday.getHolidayId() != HolidayCalendar.AUTOMATIC_ID) {
+                if (!viewOnly && holiday.getHolidayId() != HolidayCalendar.AUTOMATIC_ID) {
                     day.setOnMouseClicked(e -> confirmRemove(holiday));
                 }
             }

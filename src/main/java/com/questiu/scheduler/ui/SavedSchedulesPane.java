@@ -56,7 +56,7 @@ public final class SavedSchedulesPane extends VBox {
 
         Label heading = new Label("Saved Schedules");
         heading.setStyle("-fx-font-size: 16px; -fx-font-weight: bold;");
-        Label hint = new Label("Save a roster from the Roster & Payroll tab, then publish it here. "
+        Label hint = new Label("Save a roster on the roster screen, then publish it here. "
                 + "Staff see only published schedules.");
         hint.getStyleClass().add("status-label");
         hint.setWrapText(true);
@@ -103,6 +103,15 @@ public final class SavedSchedulesPane extends VBox {
         message.setWrapText(true);
         getChildren().addAll(heading, hint, buttons, message, table);
         reload();
+    }
+
+    /** HR: the timetable can be opened, but not published, unpublished or deleted. */
+    void viewOnly() {
+        ((Label) getChildren().get(1)).setText("Rosters saved by the manager. You can open a timetable.");
+        for (Button b : new Button[]{publishButton, unpublishButton, deleteButton}) {
+            b.setVisible(false);
+            b.setManaged(false);
+        }
     }
 
     private static String statusLabel(String status) {

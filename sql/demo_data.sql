@@ -308,4 +308,14 @@ INSERT INTO `user_account` (`user_id`, `username`, `password_hash`, `full_name`,
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
+
+-- Manager and HR demo logins (migration 015): manager / manager123, hr / hrpay123
+INSERT INTO user_account (username, password_hash, full_name, role)
+SELECT 'manager', '866485796cfa8d7c0cf7111640205b83076433547577511d81f8030ae99ecea5', 'Manager', 'MANAGER'
+WHERE NOT EXISTS (SELECT 1 FROM user_account WHERE username = 'manager');
+
+INSERT INTO user_account (username, password_hash, full_name, role)
+SELECT 'hr', '9c2748a173158d6837af69389a90766c799891cf1e1cd69ee9bb797295da53ff', 'HR Officer', 'HR'
+WHERE NOT EXISTS (SELECT 1 FROM user_account WHERE username = 'hr');
+
 SET FOREIGN_KEY_CHECKS=1;

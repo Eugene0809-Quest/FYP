@@ -30,7 +30,7 @@ CREATE TABLE user_account (
     username        VARCHAR(50)  NOT NULL UNIQUE,
     password_hash   VARCHAR(255) NOT NULL,
     full_name       VARCHAR(100) NOT NULL,
-    role            ENUM('MANAGER','ADMIN','STAFF') NOT NULL DEFAULT 'MANAGER',
+    role            ENUM('MANAGER','ADMIN','STAFF','HR') NOT NULL DEFAULT 'MANAGER',
     employee_id     INT NULL,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_user_employee UNIQUE (employee_id)
@@ -434,3 +434,16 @@ CREATE INDEX idx_payroll_schedule ON payroll_record(schedule_id);
 CREATE INDEX idx_baseline_schedule ON baseline_schedule(schedule_id);
 CREATE INDEX idx_leave_employee_status ON leave_request(employee_id, status);
 CREATE INDEX idx_leave_dates ON leave_request(start_date, end_date);
+
+-- Feedback from the admin to the manager and HR (migration 016)
+CREATE TABLE IF NOT EXISTS feedback (
+    feedback_id  INT AUTO_INCREMENT PRIMARY KEY,
+    sender_id    INT NULL,
+    recipient    ENUM('MANAGER','HR') NOT NULL,
+    message      VARCHAR(500) NOT NULL,
+    reply        VARCHAR(500) NULL,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    done_at      DATETIME NULL,
+    CONSTRAINT fk_feedback_sender FOREIGN KEY (sender_id)
+        REFERENCES user_account(user_id) ON DELETE SET NULL
+) ENGINE=InnoDB;

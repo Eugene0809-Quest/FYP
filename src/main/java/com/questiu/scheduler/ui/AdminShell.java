@@ -32,7 +32,7 @@ import java.util.function.Supplier;
 public final class AdminShell extends BorderPane {
 
     /** The screens reachable from the sidebar. */
-    public enum Screen { DASHBOARD, ROSTER, SAVED, STAFFING, HOLIDAYS, EMPLOYEES, LEAVE, WEIGHTS }
+    public enum Screen { DASHBOARD, ROSTER, PAYROLL, SAVED, STAFFING, HOLIDAYS, EMPLOYEES, LEAVE, FEEDBACK, WEIGHTS, ACCOUNTS }
 
     private final VBox nav = new VBox(2);
     private final ToggleGroup group = new ToggleGroup();
@@ -41,6 +41,8 @@ public final class AdminShell extends BorderPane {
     private final Map<Screen, Supplier<Node>> freshFactories = new EnumMap<>(Screen.class);
     private final Label leaveBadge = new Label();
     private final IntSupplier pendingLeaveCount;
+    private final Label feedbackBadge = new Label();
+    private IntSupplier openFeedbackCount = () -> 0;
     private boolean selecting = false;
 
     public AdminShell(String brand, String testDatabaseNote, String userName, String roleLabel,
@@ -91,6 +93,9 @@ public final class AdminShell extends BorderPane {
         leaveBadge.getStyleClass().add("nav-badge");
         leaveBadge.setVisible(false);
         leaveBadge.setManaged(false);
+        feedbackBadge.getStyleClass().add("nav-badge");
+        feedbackBadge.setVisible(false);
+        feedbackBadge.setManaged(false);
 
         // Never allow "nothing selected": clicking the selected item keeps it selected.
         group.selectedToggleProperty().addListener((obs, oldT, newT) -> {
@@ -130,6 +135,7 @@ public final class AdminShell extends BorderPane {
         HBox content = new HBox(text, spacer);
         content.setAlignment(Pos.CENTER_LEFT);
         if (screen == Screen.LEAVE) content.getChildren().add(leaveBadge);
+        if (screen == Screen.FEEDBACK) content.getChildren().add(feedbackBadge);
         button.setGraphic(content);
         button.setOnAction(e -> select(screen));
         buttons.put(screen, button);
@@ -153,20 +159,30 @@ public final class AdminShell extends BorderPane {
         }
     }
 
-    /** Updates the number beside "Leave Requests" without blocking the screen. */
+    /** Sets how many feedback messages are waiting for this user. */
+    public void setFeedbackCounter(IntSupplier counter) {
+        openFeedbackCount = counter;
+    }
+
+    /** Updates the numbers beside "Leave Requests" and "Feedback" without blocking the screen. */
     public void refreshLeaveBadge() {
+        update(leaveBadge, pendingLeaveCount);
+        update(feedbackBadge, openFeedbackCount);
+    }
+
+    private void update(Label badge, IntSupplier counter) {
         Thread worker = new Thread(() -> {
             int count;
             try {
-                count = pendingLeaveCount.getAsInt();
+                count = counter.getAsInt();
             } catch (Exception ex) {
                 count = 0;
             }
             int shown = count;
             Platform.runLater(() -> {
-                leaveBadge.setText(String.valueOf(shown));
-                leaveBadge.setVisible(shown > 0);
-                leaveBadge.setManaged(shown > 0);
+                badge.setText(String.valueOf(shown));
+                badge.setVisible(shown > 0);
+                badge.setManaged(shown > 0);
             });
         });
         worker.setDaemon(true);
