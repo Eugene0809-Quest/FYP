@@ -105,6 +105,13 @@ public final class ComplianceChecker {
     public static Report check(List<Employee> employees, List<Shift> shifts, List<Availability> availability,
                                List<RosterAssignment> assignments, Map<Integer, Set<Integer>> leaveDays,
                                LocalDate weekStart) {
+        return check(employees, shifts, availability, assignments, leaveDays, weekStart, false);
+    }
+
+    /** As above; with extraStaffAllowed the staff needed is a minimum, so more people is not a violation. */
+    public static Report check(List<Employee> employees, List<Shift> shifts, List<Availability> availability,
+                               List<RosterAssignment> assignments, Map<Integer, Set<Integer>> leaveDays,
+                               LocalDate weekStart, boolean extraStaffAllowed) {
         Map<Integer, Employee> employeesById = employees.stream()
                 .collect(Collectors.toMap(Employee::getEmployeeId, e -> e, (a, b) -> a));
         Map<Integer, Shift> shiftsById = shifts.stream()
@@ -174,7 +181,7 @@ public final class ComplianceChecker {
             int needed = s.getStaffNeeded();
             int have = assignedCount.getOrDefault(s.getShiftId(), 0);
             totalPositions += needed;
-            if (have > needed) {
+            if (have > needed && !extraStaffAllowed) {
                 found.add(new Violation(Rule.COVERAGE, null, s.getShiftId(), have - needed,
                         describe(s, weekStart) + " has " + have + " people but needs " + needed + "."));
             } else if (have < needed) {

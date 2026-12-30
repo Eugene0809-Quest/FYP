@@ -87,6 +87,7 @@ public class MainApp extends Application {
     private final Label statusLabel = new Label("Ready. Click 'Generate Roster' to run.");
     private final RadioButton autoRadio = new RadioButton("Auto-generate");
     private final RadioButton manualRadio = new RadioButton("Manual");
+    private final CheckBox sixDayBox = new CheckBox("6-day week (full-time)");
     // Rosters are normally planned for the coming week, so the picker starts on next Monday.
     private final DatePicker weekStartPicker = new DatePicker(mondayOf(LocalDate.now()).plusWeeks(1));
     private final BorderPane rosterContent = new BorderPane();
@@ -305,9 +306,14 @@ public class MainApp extends Application {
                 "Persists the roster shown above into the schedule / schedule_assignment / payroll_record tables."));
         saveButton.setOnAction(e -> saveToDatabase());
 
+        sixDayBox.setTooltip(new Tooltip("Full-time staff work 6 days and rest 1. Part-time staff work "
+                + "at least 3 days. Staff needed per shift becomes a minimum."));
+        sixDayBox.disableProperty().bind(manualRadio.selectedProperty());
+        sixDayBox.setSelected(true); // ticked every time the screen is built (each login)
+        
         // A FlowPane wraps onto a second line when the window is narrow, instead of cutting the labels off.
         javafx.scene.layout.FlowPane controlsRow = new javafx.scene.layout.FlowPane(15, 8, autoRadio, manualRadio,
-                new Label("Week starting:"), weekStartPicker, generateButton, saveButton);
+                new Label("Week starting:"), weekStartPicker, sixDayBox, generateButton, saveButton);
         controlsRow.setAlignment(Pos.CENTER_LEFT);
 
         statusLabel.setWrapText(true);
@@ -339,6 +345,11 @@ public class MainApp extends Application {
         TableColumn<PayrollRow, String> nameCol = new TableColumn<>("Employee");
         nameCol.setCellValueFactory(new PropertyValueFactory<>("name"));
 
+        TableColumn<PayrollRow, String> daysCol = new TableColumn<>("Days");
+        daysCol.setCellValueFactory(new PropertyValueFactory<>("days"));
+        daysCol.setPrefWidth(60);
+        daysCol.setMinWidth(50);
+
         TableColumn<PayrollRow, String> hoursCol = new TableColumn<>("Hours");
         hoursCol.setCellValueFactory(new PropertyValueFactory<>("hours"));
 
@@ -364,7 +375,7 @@ public class MainApp extends Application {
         netPayCol.setCellValueFactory(new PropertyValueFactory<>("netPay"));
 
         // setAll, not addAll: the table is created once but this runs on every admin login
-        payrollTable.getColumns().setAll(nameCol, hoursCol, otCol, holidayCol, payCol, epfCol, socsoCol, eisCol, netPayCol);
+        payrollTable.getColumns().setAll(nameCol, daysCol, hoursCol, otCol, holidayCol, payCol, epfCol, socsoCol, eisCol, netPayCol);
         // Fit the columns inside the window (no sideways scrolling, no cut-off headers).
         payrollTable.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         nameCol.setPrefWidth(190);
@@ -574,6 +585,7 @@ public class MainApp extends Application {
 
     private void runAutoPipeline() {
         LocalDate weekStart = mondayOf(weekStartPicker.getValue() != null ? weekStartPicker.getValue() : LocalDate.now());
+        final boolean sixDays = sixDayBox.isSelected(); // read on the UI thread, before solving
 
         Thread worker = new Thread(() -> {
             try {
@@ -609,6 +621,7 @@ public class MainApp extends Application {
                 System.out.println("[UI] Solver weights: " + loadedWeights.weights
                         + (loadedWeights.note == null ? "" : " - " + loadedWeights.note));
                 SchedulingEngine.SolveResult result = new SchedulingEngine()
+                        .setEveryoneWorksSixDays(sixDays)
                         .solve(employees, shifts, usableAvailability, preferences, weekStart, publicHolidays,
                                 loadedWeights.weights, 10.0);
                 System.out.println("[UI] Solve returned. Status: " + result.status);
@@ -644,19 +657,33 @@ public class MainApp extends Application {
                     ));
                 }
 
+                Map<Integer, Integer> daysById = daysWorked(result.assignments, shiftsById);
+                for (int i = 0; i < payroll.size(); i++) {
+                    rows.get(i).setDays(daysById.getOrDefault(payroll.get(i).getEmployeeId(), 0));
+                }
+                List<Employee> fullTime = employees.stream()
+                        .filter(e -> e.getEmploymentType() == EmploymentType.FULL_TIME).collect(Collectors.toList());
+                long onSixDays = fullTime.stream()
+                        .filter(e -> daysById.getOrDefault(e.getEmployeeId(), 0) >= SchedulingEngine.SIX_DAY_WEEK)
+                        .count();
+                final String sixDayNote = sixDays
+                        ? " Full-time on 6 days: " + onSixDays + " of " + fullTime.size() + ". "
+                                + result.assignments.size() + " shifts assigned."
+                        : "";
+
                 double totalNet = payroll.stream().mapToDouble(p -> p.getStatutory().getNetPay().doubleValue()).sum();
                 double totalEmployerCost = payroll.stream().mapToDouble(p -> p.getStatutory().getEmployerTotalCost().doubleValue()).sum();
                 PreferenceScorer.Result prefScore = PreferenceScorer.score(result.assignments, preferences);
                 // Independent audit of the solver's roster against the hard rules (must find none).
                 ComplianceChecker.Report compliance = ComplianceChecker.check(
-                        employees, shifts, availability, result.assignments, leaveDays, weekStart);
+                        employees, shifts, availability, result.assignments, leaveDays, weekStart, sixDays);
                 System.out.println("[UI] Compliance audit: " + compliance.hardViolations + " hard violation(s), "
                         + compliance.unfilledPositions + " unfilled position(s)");
 
                 javafx.application.Platform.runLater(() -> {
                     payrollTable.setItems(rows);
                     statusLabel.setText("Roster generated for the week starting " + weekStart.format(DMY)
-                            + ". Check it below, then click Save to Database."
+                            + ". Check it below, then click Save to Database." + sixDayNote
                             + (loadedWeights.note == null ? "" : " Note: " + loadedWeights.note));
                     showAutoSummary(result.status.toString(), result.solveTimeMillis, result.totalUnfilled,
                             prefScore, weekStart, holidaysThisWeek, leaveDayCount, totalNet, totalEmployerCost, compliance);
@@ -747,6 +774,10 @@ public class MainApp extends Application {
                     String.format("%.2f", p.getStatutory().getEmployeeEis()),
                     String.format("%.2f", p.getStatutory().getNetPay())
             ));
+        }
+        Map<Integer, Integer> daysById = daysWorked(assignments, shiftsById);
+        for (int k = 0; k < payroll.size(); k++) {
+            rows.get(k).setDays(daysById.getOrDefault(payroll.get(k).getEmployeeId(), 0));
         }
         payrollTable.setItems(rows);
 
@@ -1080,7 +1111,16 @@ public class MainApp extends Application {
         launch(args);
     }
 
+    /** Number of different days each employee is rostered on. */
+    private static Map<Integer, Integer> daysWorked(List<RosterAssignment> assignments, Map<Integer, Shift> shiftsById) {
+        return assignments.stream().collect(Collectors.groupingBy(RosterAssignment::getEmployeeId,
+                Collectors.collectingAndThen(
+                        Collectors.mapping(a -> shiftsById.get(a.getShiftId()).getDayOfWeek(), Collectors.toSet()),
+                        Set::size)));
+    }
+
     public static class PayrollRow {
+        private int days;
         private final String name, hours, overtime, holidayPay, pay, epf, socso, eis, netPay;
 
         public PayrollRow(String name, String hours, String overtime, String holidayPay, String pay,
@@ -1097,6 +1137,8 @@ public class MainApp extends Application {
         }
 
         public String getName() { return name; }
+        public String getDays() { return String.valueOf(days); }
+        void setDays(int days) { this.days = days; }
         public String getHours() { return hours; }
         public String getOvertime() { return overtime; }
         public String getHolidayPay() { return holidayPay; }

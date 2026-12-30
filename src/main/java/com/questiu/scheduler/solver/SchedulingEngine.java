@@ -10,6 +10,7 @@ import com.google.ortools.sat.LinearExprBuilder;
 import com.google.ortools.sat.Literal;
 import com.questiu.scheduler.model.Availability;
 import com.questiu.scheduler.model.Employee;
+import com.questiu.scheduler.model.EmploymentType;
 import com.questiu.scheduler.model.Preference;
 import com.questiu.scheduler.model.RosterAssignment;
 import com.questiu.scheduler.model.Shift;
@@ -104,6 +105,24 @@ public class SchedulingEngine {
     /** Fixes the number of CP-SAT worker threads (> 0); 0 keeps the solver's default of all cores. */
     public SchedulingEngine setNumWorkers(int workers) { this.numWorkers = workers; return this; }
 
+    /** EugeneFood's working week: everyone should work this many days and rest the other one. */
+    public static final int SIX_DAY_WEEK = WorkingDayRule.MAX_WORKING_DAYS_PER_WEEK;
+
+    /** Part-time staff are flexible: the six-day week only asks for at least this many days. */
+    public static final int PART_TIME_MIN_DAYS = 3;
+
+    /** Price of one missed working day, in sen (RM1,000): above any wage saving, below an unfilled position. */
+    private static final long MISSED_DAY_PENALTY_SEN = 100_000;
+
+    private boolean everyoneWorksSixDays = false;
+
+    /**
+     * When on: full-time staff get 6 working days, part-time staff at least 3 (fewer only if
+     * availability or approved leave allows fewer), and the staff needed on a shift becomes a
+     * minimum, so more people may work it. The days are a strong goal, not a hard rule.
+     */
+    public SchedulingEngine setEveryoneWorksSixDays(boolean on) { this.everyoneWorksSixDays = on; return this; }
+
     /** Backwards-compatible overload: solves with no preferences (all neutral). */
     public SolveResult solve(List<Employee> employees, List<Shift> shifts,
                              List<Availability> availability, double maxSolveTimeSeconds) {
@@ -192,7 +211,15 @@ public class SchedulingEngine {
             LinearExprBuilder lhs = LinearExpr.newBuilder();
             for (Literal lit : assignedVars) lhs.addTerm(lit, 1);
             lhs.addTerm(unfilledVar, 1);
-            model.addEquality(lhs, s.getStaffNeeded());
+            if (everyoneWorksSixDays) {
+                // Staff needed is a minimum: assigned + unfilled >= needed, with no upper limit.
+                LinearExprBuilder negated = LinearExpr.newBuilder();
+                for (Literal lit : assignedVars) negated.addTerm(lit, -1);
+                negated.addTerm(unfilledVar, -1);
+                model.addLessOrEqual(negated, -s.getStaffNeeded());
+            } else {
+                model.addEquality(lhs, s.getStaffNeeded());
+            }
         }
 
         // ---- Hard constraint 4: no overlapping shifts for the same employee ----
@@ -255,6 +282,37 @@ public class SchedulingEngine {
 
         // ---- Objective Z: Weighted Multi-Objective (Section 3.4.4) ----
         LinearExprBuilder objective = LinearExpr.newBuilder();
+
+        // Six-day week (optional, see setEveryoneWorksSixDays): each missed working day is penalised.
+        if (everyoneWorksSixDays) {
+            for (Employee e : employees) {
+                Map<Integer, List<Shift>> eligibleByDay = new TreeMap<>();
+                for (Shift s : shifts) {
+                    if (eligiblePairs.contains(key(e.getEmployeeId(), s.getShiftId()))) {
+                        eligibleByDay.computeIfAbsent(s.getDayOfWeek(), dayKey -> new ArrayList<>()).add(s);
+                    }
+                }
+                int wanted = e.getEmploymentType() == EmploymentType.PART_TIME ? PART_TIME_MIN_DAYS : SIX_DAY_WEEK;
+                int target = Math.min(wanted, eligibleByDay.size());
+                if (target == 0) continue;
+                IntVar missed = model.newIntVar(0, target, "missed_e" + e.getEmployeeId());
+                LinearExprBuilder shortfall = LinearExpr.newBuilder();
+                shortfall.addTerm(missed, -1);
+                for (Map.Entry<Integer, List<Shift>> day : eligibleByDay.entrySet()) {
+                    com.google.ortools.sat.BoolVar present =
+                            model.newBoolVar("present_e" + e.getEmployeeId() + "_d" + day.getKey());
+                    LinearExprBuilder link = LinearExpr.newBuilder();
+                    link.addTerm(present, 1);
+                    for (Shift s : day.getValue()) {
+                        link.addTerm(x.get(key(e.getEmployeeId(), s.getShiftId())), -1);
+                    }
+                    model.addLessOrEqual(link, 0); // present only if at least one shift that day
+                    shortfall.addTerm(present, -1);
+                }
+                model.addLessOrEqual(shortfall, -target); // days present + missed >= target
+                objective.addTerm(missed, MISSED_DAY_PENALTY_SEN);
+            }
+        }
 
         // Cost of every possible (employee, shift) pair, in sen: rate x hours, doubled on a holiday.
         Map<String, Long> positionCost = new HashMap<>();
