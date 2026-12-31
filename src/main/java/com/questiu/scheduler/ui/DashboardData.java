@@ -118,6 +118,8 @@ public final class DashboardData {
      */
     public static int savedPositionsTotal(int filled, Double coveragePercent, int currentTotal) {
         if (coveragePercent == null || coveragePercent <= 0 || filled <= 0) return currentTotal;
+        // Six-day week: more people than needed were rostered, so the extras are not extra places.
+        if (coveragePercent >= 100 && filled > currentTotal) return currentTotal;
         return (int) Math.max(filled, Math.round(filled * 100.0 / coveragePercent));
     }
     /** Hard-rule violations from the saved compliance report; null when no report exists. */

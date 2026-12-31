@@ -122,5 +122,6 @@ class DashboardDataTest {
         org.junit.jupiter.api.Assertions.assertEquals(42, DashboardData.savedPositionsTotal(42, 100.0, 61));
         org.junit.jupiter.api.Assertions.assertEquals(42, DashboardData.savedPositionsTotal(39, 92.86, 30));
         org.junit.jupiter.api.Assertions.assertEquals(61, DashboardData.savedPositionsTotal(42, null, 61));
-    }
+        org.junit.jupiter.api.Assertions.assertEquals(84, DashboardData.savedPositionsTotal(158, 100.0, 84));
+        }
 }
